@@ -25,6 +25,18 @@ summary{cursor:pointer;color:var(--mut);margin:8px 0}
 select{padding:6px 8px}
 h2{font-size:15px;margin:20px 0 4px;display:flex;justify-content:space-between;align-items:center}
 #pst{font-weight:400;color:var(--mut);font-size:13px}
+details>summary{font-weight:600;color:var(--ink)}
+#pvsz{flex:0 0 auto}
+body.sm video{position:fixed;z-index:5;width:112px;max-height:none;aspect-ratio:4/3;object-fit:cover;box-shadow:0 0 0 2px #fff,0 1px 8px #0007}
+body.sm[data-pos="0"] video{top:max(8px,env(safe-area-inset-top));right:8px}
+body.sm[data-pos="1"] video{bottom:max(8px,env(safe-area-inset-bottom));right:8px}
+body.sm[data-pos="2"] video{bottom:max(8px,env(safe-area-inset-bottom));left:8px}
+body.sm[data-pos="3"] video{top:max(8px,env(safe-area-inset-top));left:8px}
+body.sm[data-pos="0"],body.sm[data-pos="3"]{padding-top:calc(max(10px,env(safe-area-inset-top)) + 96px)}
+body.sm[data-pos="1"],body.sm[data-pos="2"]{padding-bottom:calc(max(16px,env(safe-area-inset-bottom)) + 96px)}
+body.ic button{padding:8px 12px;font-size:17px}
+body.ic button.s{padding:3px 8px;font-size:15px}
+body.ic #tools button{padding:6px 10px}
 input[type=text]{font:inherit;color:var(--ink);background:#fff;border:1px solid var(--line);border-radius:6px;padding:6px 8px;width:100%}
 .inl{display:flex;gap:6px;align-items:center}.inl select{flex:1}
 .hint{color:var(--mut);font-size:13px}
@@ -41,8 +53,9 @@ a{color:#0b5cad}
 <body>
 <video id="v" autoplay playsinline muted></video>
 <div id="info"></div><div id="st"></div>
-<div class="row"><button id="rec">録画開始</button><button id="snap">静止画</button><button id="torch" hidden>ライト点灯</button></div>
+<div class="row"><button id="rec">録画開始</button><button id="snap">静止画</button><button id="torch" hidden>ライト点灯</button><button id="pvsz">縮小</button></div>
 <label><input type="checkbox" id="qr"> <span id="qrt">QRコードを読み取る</span></label>
+<details id="dnm" open><summary>名前(科目・学籍番号)</summary>
 <div class="grid" id="nm">
 <label for="subj">科目</label><span class="inl"><select id="subj"></select><button class="s" id="sadd">追加</button><button class="s" id="sdel">削除</button></span>
 <label for="tpl">ファイル名</label><input type="text" id="tpl" autocomplete="off">
@@ -50,7 +63,8 @@ a{color:#0b5cad}
 </div>
 <div id="pv" class="hint"></div>
 <div class="hint">使える項目: {科目} {学籍番号} {日付} {時刻} {日時} {連番}。ファイル名は科目ごとに別々に設定できます。科目名と学籍番号はこの端末にだけ保存され、公開するファイルには含まれません。</div>
-<details open><summary>設定</summary>
+</details>
+<details id="dset"><summary>設定</summary>
 <div class="grid">
 <label for="face">カメラ</label><select id="face"><option value="environment">背面</option><option value="user">前面</option></select>
 <label for="res">解像度</label><select id="res"><option value="1280x720">1280×720</option><option value="1920x1080">1920×1080</option><option value="3840x2160">3840×2160</option></select>
@@ -58,12 +72,13 @@ a{color:#0b5cad}
 <label for="br">ビットレート</label><select id="br"><option value="1">1 Mbps(約7MB/分)</option><option value="2.5" selected>2.5 Mbps(約19MB/分)</option><option value="5">5 Mbps(約38MB/分)</option><option value="10">10 Mbps(約75MB/分)</option></select>
 <label for="seg">ファイル分割</label><select id="seg"><option value="0">しない</option><option value="5">5分ごと</option><option value="10" selected>10分ごと</option><option value="30">30分ごと</option></select>
 <label for="gc">自動整理</label><select id="gc"><option value="0">しない</option><option value="1">書き出し済みを1日後に削除</option><option value="3">書き出し済みを3日後に削除</option><option value="7" selected>書き出し済みを7日後に削除</option><option value="30">書き出し済みを30日後に削除</option></select>
+<label for="bm">ボタン表示</label><select id="bm"><option value="text">文字</option><option value="icon">マーク</option></select>
 <label for="sfmt">静止画の形式</label><select id="sfmt"><option value="jpeg">JPEG</option><option value="png">PNG</option></select>
 <label for="aud">音声</label><input type="checkbox" id="aud" checked>
 </div></details>
-<h2>QR履歴 <button class="s" id="qclr">消去</button></h2><ul id="qlog"></ul>
-<h2>保存ファイル <span id="pst"></span></h2>
-<div id="tools"><button id="sela">全選択/解除</button><button id="pdfb">選択画像をPDFに</button><button id="seld">選択を削除</button><button id="gcb">書き出し済みを削除</button><button id="alld">すべて削除</button></div><ul id="files"></ul>
+<details id="dqr"><summary>QR履歴</summary><div id="qtools"><button class="s" id="qclr">消去</button></div><ul id="qlog"></ul></details>
+<details id="dfile" open><summary>保存ファイル <span id="pst"></span></summary>
+<div id="tools"><button id="sela">全選択/解除</button><button id="pdfb">選択画像をPDFに</button><button id="seld">選択を削除</button><button id="gcb">書き出し済みを削除</button><button id="alld">すべて削除</button></div><ul id="files"></ul></details>
 <script>
 'use strict';
 const $=id=>document.getElementById(id),v=$('v');
@@ -85,7 +100,7 @@ const dl=(b,n)=>{const u=URL.createObjectURL(b);Object.assign(document.createEle
 const draw=bm=>{const c=document.createElement('canvas');c.width=bm.width;c.height=bm.height;c.getContext('2d').drawImage(bm,0,0);return c};
 const blob=(c,t,q)=>new Promise(r=>c.toBlob(r,t,q));
 const isImg=n=>/\.(jpe?g|png)$/i.test(n);
-const btn=(t,f)=>Object.assign(document.createElement('button'),{textContent:t,onclick:f,className:'s'});
+const btn=(t,f)=>{const b=Object.assign(document.createElement('button'),{onclick:f,className:'s'});lab(b,t);return b};
 
 async function startCam(){
   stream?.getTracks().forEach(t=>t.stop());
@@ -101,7 +116,7 @@ async function startCam(){
 
 function lock(on){
   ['face','res','fps','aud','br','seg','subj','tpl','sid'].forEach(i=>$(i).disabled=on);
-  $('rec').textContent=on?'停止':'録画開始';$('rec').classList.toggle('on',on);
+  lab($('rec'),on?'停止':'録画開始');$('rec').classList.toggle('on',on);
 }
 
 async function newSeg(){
@@ -185,7 +200,7 @@ function renderQr(){
 $('qclr').onclick=()=>{qlog=[];try{localStorage.qlog='[]'}catch{}renderQr()};
 
 /* ライト(背面カメラの対応端末のみ) */
-function setTorchUi(){const t=$('torch');t.classList.toggle('on',torchOn);t.textContent=torchOn?'ライト消灯':'ライト点灯'}
+function setTorchUi(){const t=$('torch');t.classList.toggle('on',torchOn);lab(t,torchOn?'ライト消灯':'ライト点灯')}
 $('torch').onclick=async()=>{
   try{await stream.getVideoTracks()[0].applyConstraints({advanced:[{torch:!torchOn}]});torchOn=!torchOn}
   catch(e){msg('ライトを使えません('+e.name+')')}
@@ -194,6 +209,15 @@ $('torch').onclick=async()=>{
 
 /* ファイル名: 科目・学籍番号はこの端末のlocalStorageにだけ保存(コードには含まれない) */
 const ls={get:(k,d)=>{try{return JSON.parse(localStorage.getItem('c_'+k))??d}catch{return d}},set:(k,v)=>{try{localStorage.setItem('c_'+k,JSON.stringify(v))}catch{}}};
+/* ボタン表示(文字/マーク)とプレビューの縮小 */
+const ICON={'録画開始':'🔴','停止':'⏹','静止画':'📷','ライト点灯':'🔦','ライト消灯':'🔦✕','縮小':'↘','拡大':'↖','開く':'👁','保存':'💾','PNG':'🖼','削除':'🗑','消去':'🗑','コピー':'📋','追加':'＋','全選択/解除':'☑','選択画像をPDFに':'📄','選択を削除':'☑🗑','書き出し済みを削除':'💾🗑','すべて削除':'⚠🗑'};
+let iconMode=ls.get('bm','text')==='icon';
+function lab(b,t){b.dataset.t=t;b.textContent=iconMode?(ICON[t]||t):t;b.title=t;b.setAttribute('aria-label',t)}
+function relabel(){document.querySelectorAll('button[data-t]').forEach(b=>lab(b,b.dataset.t));document.body.classList.toggle('ic',iconMode)}
+$('bm').onchange=()=>{iconMode=$('bm').value==='icon';ls.set('bm',$('bm').value);relabel()};
+function setPv(){const sm=ls.get('pv','L')==='S';document.body.classList.toggle('sm',sm);document.body.dataset.pos=ls.get('pos','1');lab($('pvsz'),sm?'拡大':'縮小')}
+$('pvsz').onclick=()=>{ls.set('pv',ls.get('pv','L')==='S'?'L':'S');setPv()};
+v.onclick=()=>{if(document.body.classList.contains('sm')){ls.set('pos',String((+ls.get('pos','1')+1)%4));setPv()}}; // 縮小中は押すたびに四隅を移動
 let subjects=ls.get('subjects',['有機化学','物理化学','物理実験','無機化学']),tpls=ls.get('tpl',{});
 const DEF_TPL='{科目}_{日時}';
 function fname(d,idx){
@@ -354,6 +378,9 @@ async function pst(){
 $('rec').onclick=()=>recording?stopRec():startRec();
 if(!window.MediaRecorder||!navigator.storage?.getDirectory)msg('このブラウザは非対応です。Chromeを使用してください');
 navigator.serviceWorker?.register('sw.js');
+document.querySelectorAll('button:not([data-t])').forEach(b=>b.dataset.t=b.textContent.trim());
+$('bm').value=iconMode?'icon':'text';relabel();setPv();
+document.querySelectorAll('details[id]').forEach(d=>{d.open=ls.get('o_'+d.id,d.open);d.ontoggle=()=>ls.set('o_'+d.id,d.open)});
 drawSubj();startCam();list().then(autoGc);renderQr();tick();setInterval(tick,1000);
 pst();navigator.storage.persist?.().then(pst,pst);
 </script>
