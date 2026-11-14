@@ -52,7 +52,7 @@ a{color:#0b5cad}
 </head>
 <body>
 <video id="v" autoplay playsinline muted></video>
-<div id="info"></div><div id="st"></div>
+<div id="info"></div><div id="st"></div><div id="cam" class="hint"></div>
 <div class="row"><button id="rec">録画開始</button><button id="snap">静止画</button><button id="torch" hidden>ライト点灯</button><button id="pvsz">縮小</button></div>
 <label><input type="checkbox" id="qr"> <span id="qrt">QRコードを読み取る</span></label>
 <details id="dnm" open><summary>名前(科目・学籍番号)</summary>
@@ -69,8 +69,9 @@ a{color:#0b5cad}
 <label for="face">カメラ</label><select id="face"><option value="environment">背面</option><option value="user">前面</option></select>
 <label for="res">解像度</label><select id="res"><option value="1280x720">1280×720</option><option value="1920x1080">1920×1080</option><option value="3840x2160">3840×2160</option></select>
 <label for="fps">fps</label><select id="fps"><option>30</option><option>15</option><option>60</option></select>
-<label for="br">ビットレート</label><select id="br"><option value="1">1 Mbps(約7MB/分)</option><option value="2.5" selected>2.5 Mbps(約19MB/分)</option><option value="5">5 Mbps(約38MB/分)</option><option value="10">10 Mbps(約75MB/分)</option></select>
+<label for="br">画質(ビットレート)</label><select id="br"><option value="2.5">2.5 Mbps(約19MB/分)</option><option value="5">5 Mbps(約38MB/分)</option><option value="10">10 Mbps(約75MB/分)</option><option value="16" selected>16 Mbps(約120MB/分)</option><option value="24">24 Mbps(約180MB/分)</option><option value="40">40 Mbps(約300MB/分)</option></select>
 <label for="seg">ファイル分割</label><select id="seg"><option value="0">しない</option><option value="5">5分ごと</option><option value="10" selected>10分ごと</option><option value="30">30分ごと</option></select>
+<label for="codec">録画形式</label><select id="codec"></select>
 <label for="gc">自動整理</label><select id="gc"><option value="0">しない</option><option value="1">書き出し済みを1日後に削除</option><option value="3">書き出し済みを3日後に削除</option><option value="7" selected>書き出し済みを7日後に削除</option><option value="30">書き出し済みを30日後に削除</option></select>
 <label for="bm">ボタン表示</label><select id="bm"><option value="text">文字</option><option value="icon">マーク</option></select>
 <label for="sfmt">静止画の形式</label><select id="sfmt"><option value="jpeg">JPEG</option><option value="png">PNG</option></select>
@@ -102,27 +103,73 @@ const blob=(c,t,q)=>new Promise(r=>c.toBlob(r,t,q));
 const isImg=n=>/\.(jpe?g|png)$/i.test(n);
 const btn=(t,f)=>{const b=Object.assign(document.createElement('button'),{onclick:f,className:'s'});lab(b,t);return b};
 
+const RES=['1280x720','1920x1080','3840x2160'];
+const curMime=()=>{const c=$('codec').value;return c&&MediaRecorder.isTypeSupported(c)?c:mime};
+const curExt=()=>curMime().includes('mp4')?'mp4':'webm';
+function fillCodec(){
+  if(!window.MediaRecorder)return;
+  for(const [n,m] of [['自動(MP4優先)',''],['H.264 (MP4)','video/mp4;codecs=avc1,mp4a.40.2'],['VP9 (WebM)','video/webm;codecs=vp9,opus'],['VP8 (WebM)','video/webm;codecs=vp8,opus']])
+    if(!m||MediaRecorder.isTypeSupported(m))$('codec').add(new Option(n,m));
+}
+function restore(){ // 前回の設定を復元し、変更のたびに保存する
+  for(const i of ['face','res','fps','br','seg','codec']){
+    const sv=ls.get('s_'+i,null);
+    if(sv!==null&&[...$(i).options].some(o=>o.value===sv))$(i).value=sv;
+    $(i).addEventListener('change',()=>ls.set('s_'+i,$(i).value));
+  }
+}
+async function probe(){ // 'none': 映像が来ない / 'black': 真っ暗 / 'ok'
+  await new Promise(r=>setTimeout(r,1500));
+  if(!v.videoWidth||v.readyState<2)return 'none';
+  const c=document.createElement('canvas');c.width=32;c.height=18;
+  const x=c.getContext('2d');x.drawImage(v,0,0,32,18);
+  const d=x.getImageData(0,0,32,18).data;let mx=0;
+  for(let i=0;i<d.length;i+=4)mx=Math.max(mx,d[i]+d[i+1]+d[i+2]);
+  return mx<30?'black':'ok';
+}
+function lower(why){ // 解像度を1段下げて起動し直す(設定の保存値は変えない)
+  const i=RES.indexOf($('res').value);if(i<=0)return false;
+  $('res').value=RES[i-1];msg(`${why}ため ${RES[i-1].replace('x','×')} に下げました`);startCam();return true;
+}
+let camSeq=0;
 async function startCam(){
+  const my=++camSeq;
+  v.srcObject=null;
   stream?.getTracks().forEach(t=>t.stop());
+  await new Promise(r=>setTimeout(r,300)); // 前のカメラが解放されるのを待つ
+  if(my!==camSeq)return;
   const [w,h]=$('res').value.split('x').map(Number);
   const video={facingMode:{ideal:$('face').value},width:{ideal:w},height:{ideal:h},frameRate:{ideal:+$('fps').value}};
   try{stream=await navigator.mediaDevices.getUserMedia({video,audio:$('aud').checked})}
   catch(e){
     try{stream=await navigator.mediaDevices.getUserMedia({video});$('aud').checked=false;msg('マイクなしで起動しました')}
-    catch(e2){msg('カメラを起動できません('+e2.name+')。権限とHTTPS接続を確認してください');return}
+    catch(e2){
+      if(['NotReadableError','OverconstrainedError','AbortError'].includes(e2.name)&&lower(`${w}×${h} で起動できない`))return;
+      msg('カメラを起動できません('+e2.name+')。権限とHTTPS接続を確認してください');return;
+    }
   }
-  v.srcObject=stream;torchOn=false;$('torch').hidden=!stream.getVideoTracks()[0]?.getCapabilities?.().torch;setTorchUi();
+  if(my!==camSeq){stream.getTracks().forEach(t=>t.stop());return}
+  v.srcObject=stream;torchOn=false;
+  const t=stream.getVideoTracks()[0],st=t.getSettings(),cp=t.getCapabilities?.()||{};
+  $('torch').hidden=!cp.torch;setTorchUi();
+  const same=(st.width===w&&st.height===h)||(st.width===h&&st.height===w);
+  $('cam').textContent=`映像: ${st.width}×${st.height} ${Math.round(st.frameRate||0)}fps`+(cp.width?.max?`(端末の上限 ${cp.width.max}×${cp.height.max})`:'')+(same?'':` ※要求した ${w}×${h} とは異なります`);
+  const r=await probe();
+  if(my!==camSeq)return;
+  if(r==='none'&&lower(`${w}×${h} では映像が来ない`))return;
+  if(r==='black')msg('映像が真っ暗です。レンズが隠れていないか確認し、暗いままなら解像度を下げてください');
+  else if(r==='none')msg('映像が来ません。別の設定に変えてください');
 }
 
 function lock(on){
-  ['face','res','fps','aud','br','seg','subj','tpl','sid'].forEach(i=>$(i).disabled=on);
+  ['face','res','fps','aud','br','seg','codec','subj','tpl','sid'].forEach(i=>$(i).disabled=on);
   lab($('rec'),on?'停止':'録画開始');$('rec').classList.toggle('on',on);
 }
 
 async function newSeg(){
-  const name=await uniq(fname(startD,++seg),ext);activeName=name;
+  const name=await uniq(fname(startD,++seg),curExt());activeName=name;
   const w=await(await(await dir()).getFileHandle(name,{create:true})).createWritable();
-  const r=rec=new MediaRecorder(stream,{mimeType:mime||undefined,videoBitsPerSecond:+$('br').value*1e6});
+  const r=rec=new MediaRecorder(stream,{mimeType:curMime()||undefined,videoBitsPerSecond:+$('br').value*1e6});
   let chain=Promise.resolve();
   r.ondataavailable=e=>{
     if(!e.data.size)return;
@@ -163,12 +210,20 @@ async function tick(){
 
 $('snap').onclick=async()=>{
   if(!v.videoWidth)return;
-  const c=document.createElement('canvas');c.width=v.videoWidth;c.height=v.videoHeight;
-  c.getContext('2d').drawImage(v,0,0);
-  const fm=$('sfmt').value,b=await new Promise(r=>c.toBlob(r,'image/'+fm,.92));
+  const fm=$('sfmt').value;let b=null,hq=false;
+  if(!recording&&window.ImageCapture){ // カメラ本来の写真撮影(動画のコマ取りより高解像度)。録画中は使わない
+    try{
+      const ic=new ImageCapture(stream.getVideoTracks()[0]),pc=await ic.getPhotoCapabilities();
+      b=await ic.takePhoto(pc.imageWidth?.max?{imageWidth:pc.imageWidth.max,imageHeight:pc.imageHeight.max}:undefined);
+      if(fm==='png'&&b.type!=='image/png')b=await blob(draw(await createImageBitmap(b)),'image/png');
+      hq=true;
+    }catch(e){b=null}
+  }
+  if(!b){const c=document.createElement('canvas');c.width=v.videoWidth;c.height=v.videoHeight;c.getContext('2d').drawImage(v,0,0);b=await blob(c,'image/'+fm,.92)}
   try{
     const w=await(await(await dir()).getFileHandle(await uniq(fname(new Date()),fm==='jpeg'?'jpg':'png'),{create:true})).createWritable();
-    await w.write(b);await w.close();list();
+    await w.write(b);await w.close();await list();
+    msg(hq?'静止画を保存しました(カメラの写真機能・高解像度)':'静止画を保存しました(映像のコマ取り)');
   }catch(e){msg('静止画を保存できません('+e.name+')')}
 };
 
@@ -233,7 +288,7 @@ async function uniq(stem,e){ // 同名があれば _2, _3 … を付けて上書
   while(await d.getFileHandle(n).then(()=>true,()=>false))n=`${stem}_${++i}.${e}`;
   return n;
 }
-const updPv=()=>{$('pv').textContent='保存名の例: '+fname(new Date(),1)+'.'+ext};
+const updPv=()=>{$('pv').textContent='保存名の例: '+fname(new Date(),1)+'.'+curExt()};
 function loadTpl(){$('tpl').value=tpls[$('subj').value]??DEF_TPL;updPv()}
 function drawSubj(){
   const el=$('subj'),cur=ls.get('subj','');
@@ -381,7 +436,7 @@ navigator.serviceWorker?.register('sw.js');
 document.querySelectorAll('button:not([data-t])').forEach(b=>b.dataset.t=b.textContent.trim());
 $('bm').value=iconMode?'icon':'text';relabel();setPv();
 document.querySelectorAll('details[id]').forEach(d=>{d.open=ls.get('o_'+d.id,d.open);d.ontoggle=()=>ls.set('o_'+d.id,d.open)});
-drawSubj();startCam();list().then(autoGc);renderQr();tick();setInterval(tick,1000);
+fillCodec();restore();drawSubj();startCam();list().then(autoGc);renderQr();tick();setInterval(tick,1000);
 pst();navigator.storage.persist?.().then(pst,pst);
 </script>
 </body>
