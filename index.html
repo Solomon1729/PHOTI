@@ -25,6 +25,8 @@ summary{cursor:pointer;color:var(--mut);margin:8px 0}
 select{padding:6px 8px}
 h2{font-size:15px;margin:20px 0 4px;display:flex;justify-content:space-between;align-items:center}
 #pst{font-weight:400;color:var(--mut);font-size:13px}
+dialog{border:1px solid var(--line);border-radius:8px;max-width:92vw;color:var(--ink)}
+#dlgmsg{white-space:pre-wrap;word-break:break-all;margin:8px 0}
 details>summary{font-weight:600;color:var(--ink)}
 #pvsz{flex:0 0 auto}
 body.sm video{position:fixed;z-index:5;width:112px;max-height:none;aspect-ratio:4/3;object-fit:cover;box-shadow:0 0 0 2px #fff,0 1px 8px #0007}
@@ -80,6 +82,7 @@ a{color:#0b5cad}
 <details id="dqr"><summary>QR履歴</summary><div id="qtools"><button class="s" id="qclr">消去</button></div><ul id="qlog"></ul></details>
 <details id="dfile" open><summary>保存ファイル <span id="pst"></span></summary>
 <div id="tools"><button id="sela">全選択/解除</button><button id="pdfb">選択画像をPDFに</button><button id="seld">選択を削除</button><button id="gcb">書き出し済みを削除</button><button id="alld">すべて削除</button></div><ul id="files"></ul></details>
+<dialog id="dlg"><b>カメラを起動できません</b><div id="dlgmsg" class="hint"></div><div class="row"><button id="dlgretry">もう一度リクエスト</button><button id="dlgclose">閉じる</button></div></dialog>
 <script>
 'use strict';
 const $=id=>document.getElementById(id),v=$('v');
@@ -131,34 +134,60 @@ function lower(why){ // 解像度を1段下げて起動し直す(設定の保存
   const i=RES.indexOf($('res').value);if(i<=0)return false;
   $('res').value=RES[i-1];msg(`${why}ため ${RES[i-1].replace('x','×')} に下げました`);startCam();return true;
 }
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+async function whenVisible(){ // 画面が前面に出てから要求する(裏で要求すると拒否されることがある)
+  while(document.visibilityState!=='visible')await new Promise(r=>document.addEventListener('visibilitychange',r,{once:true}));
+}
+// 失敗しても条件を変えて何度でも要求を送り直す。拒否(NotAllowed)のときは解像度の再試行は飛ばす
+async function acquire(){
+  const log=[],aud=$('aud').checked,face={ideal:$('face').value},fps={ideal:+$('fps').value};
+  const vc=(W,H)=>({facingMode:face,width:{ideal:W},height:{ideal:H},frameRate:fps});
+  const i0=RES.indexOf($('res').value),T=[],[W0,H0]=RES[i0].split('x').map(Number);
+  T.push(['要求どおり',{video:vc(W0,H0),audio:aud},'']);
+  if(aud)T.push(['音声なし',{video:vc(W0,H0)},'']);
+  for(let i=i0-1;i>=0;i--){const [W,H]=RES[i].split('x').map(Number);T.push([`${W}×${H}に下げて`,{video:vc(W,H),audio:aud},'size'])}
+  T.push(['解像度・fps指定なし',{video:{facingMode:face},audio:aud},'']);
+  T.push(['カメラ指定なし',{video:true},'']);
+  let perm=false;
+  for(const [name,c,kind] of T){
+    if(kind==='size'&&perm)continue;
+    try{return {s:await navigator.mediaDevices.getUserMedia(c),name}}
+    catch(e){
+      log.push(`${name}: ${e.name}${e.message?' ('+e.message+')':''}`);
+      if(e.name==='NotAllowedError')perm=true;
+      if(/dismiss/i.test(e.message))break; // 許可ダイアログを閉じられたら、すぐには再要求しない
+      await sleep(400);
+    }
+  }
+  throw {log};
+}
+function failDlg(log){$('dlgmsg').textContent=log.join('\n');if(!$('dlg').open)$('dlg').showModal()}
 let camSeq=0;
 async function startCam(){
+  if(!window.isSecureContext||!navigator.mediaDevices){failDlg(['このページは安全な接続(HTTPS)ではないため、カメラを使えません']);return}
   const my=++camSeq;
   v.srcObject=null;
   stream?.getTracks().forEach(t=>t.stop());
-  await new Promise(r=>setTimeout(r,300)); // 前のカメラが解放されるのを待つ
+  await whenVisible();
+  await sleep(300); // 前のカメラが解放されるのを待つ
   if(my!==camSeq)return;
+  let r;
+  try{r=await acquire()}catch(e){if(my===camSeq)failDlg(e.log||[String(e)]);return}
+  if(my!==camSeq){r.s.getTracks().forEach(t=>t.stop());return}
+  stream=r.s;if($('dlg').open)$('dlg').close();
+  if(r.name==='音声なし'){$('aud').checked=false;msg('マイクを使えないため音声なしで起動しました')}
+  else if(r.name!=='要求どおり')msg(`要求どおりでは起動できず、「${r.name}」で起動しました`);
   const [w,h]=$('res').value.split('x').map(Number);
-  const video={facingMode:{ideal:$('face').value},width:{ideal:w},height:{ideal:h},frameRate:{ideal:+$('fps').value}};
-  try{stream=await navigator.mediaDevices.getUserMedia({video,audio:$('aud').checked})}
-  catch(e){
-    try{stream=await navigator.mediaDevices.getUserMedia({video});$('aud').checked=false;msg('マイクなしで起動しました')}
-    catch(e2){
-      if(['NotReadableError','OverconstrainedError','AbortError'].includes(e2.name)&&lower(`${w}×${h} で起動できない`))return;
-      msg('カメラを起動できません('+e2.name+')。権限とHTTPS接続を確認してください');return;
-    }
-  }
-  if(my!==camSeq){stream.getTracks().forEach(t=>t.stop());return}
   v.srcObject=stream;torchOn=false;
   const t=stream.getVideoTracks()[0],st=t.getSettings(),cp=t.getCapabilities?.()||{};
   $('torch').hidden=!cp.torch;setTorchUi();
   const same=(st.width===w&&st.height===h)||(st.width===h&&st.height===w);
   $('cam').textContent=`映像: ${st.width}×${st.height} ${Math.round(st.frameRate||0)}fps`+(cp.width?.max?`(端末の上限 ${cp.width.max}×${cp.height.max})`:'')+(same?'':` ※要求した ${w}×${h} とは異なります`);
-  const r=await probe();
+  const pr=await probe();
   if(my!==camSeq)return;
-  if(r==='none'&&lower(`${w}×${h} では映像が来ない`))return;
-  if(r==='black')msg('映像が真っ暗です。レンズが隠れていないか確認し、暗いままなら解像度を下げてください');
-  else if(r==='none')msg('映像が来ません。別の設定に変えてください');
+  if(pr==='none'&&lower(`${w}×${h} では映像が来ない`))return;
+  if(pr==='black')msg('映像が真っ暗です。レンズが隠れていないか確認し、暗いままなら解像度を下げてください');
+  else if(pr==='none')msg('映像が来ません。別の設定に変えてください');
 }
 
 function lock(on){
@@ -429,7 +458,12 @@ async function pst(){
 }
 
 /* 起動 */
-['face','res','fps','aud'].forEach(i=>$(i).onchange=startCam);
+['face','res','fps','aud'].forEach(i=>$(i).onchange=()=>startCam());
+$('dlgretry').onclick=()=>{$('dlg').close();startCam()};
+$('dlgclose').onclick=()=>$('dlg').close();
+// 設定画面から戻ったとき・カメラが止まっていたときは自動で起動し直す(権限が許可済みなら確認なし)
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!recording&&stream?.getVideoTracks()[0]?.readyState!=='live')startCam()});
+(async()=>{try{const p=await navigator.permissions.query({name:'camera'});p.onchange=()=>{if(!recording&&p.state==='granted'&&stream?.getVideoTracks()[0]?.readyState!=='live')startCam()}}catch{}})();
 $('rec').onclick=()=>recording?stopRec():startRec();
 if(!window.MediaRecorder||!navigator.storage?.getDirectory)msg('このブラウザは非対応です。Chromeを使用してください');
 navigator.serviceWorker?.register('sw.js');
