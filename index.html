@@ -29,13 +29,13 @@ dialog{border:1px solid var(--line);border-radius:8px;max-width:92vw;color:var(-
 #dlgmsg{white-space:pre-wrap;word-break:break-all;margin:8px 0}
 details>summary{font-weight:600;color:var(--ink)}
 #pvsz{flex:0 0 auto}
-body.sm video{position:fixed;z-index:5;width:112px;max-height:none;aspect-ratio:4/3;object-fit:cover;box-shadow:0 0 0 2px #fff,0 1px 8px #0007}
+body.sm video{position:fixed;z-index:5;width:auto;height:auto;max-width:128px;max-height:128px;object-fit:contain;box-shadow:0 0 0 2px #fff,0 1px 8px #0007}
 body.sm[data-pos="0"] video{top:max(8px,env(safe-area-inset-top));right:8px}
 body.sm[data-pos="1"] video{bottom:max(8px,env(safe-area-inset-bottom));right:8px}
 body.sm[data-pos="2"] video{bottom:max(8px,env(safe-area-inset-bottom));left:8px}
 body.sm[data-pos="3"] video{top:max(8px,env(safe-area-inset-top));left:8px}
-body.sm[data-pos="0"],body.sm[data-pos="3"]{padding-top:calc(max(10px,env(safe-area-inset-top)) + 96px)}
-body.sm[data-pos="1"],body.sm[data-pos="2"]{padding-bottom:calc(max(16px,env(safe-area-inset-bottom)) + 96px)}
+body.sm[data-pos="0"],body.sm[data-pos="3"]{padding-top:calc(max(10px,env(safe-area-inset-top)) + var(--pvh,96px))}
+body.sm[data-pos="1"],body.sm[data-pos="2"]{padding-bottom:calc(max(16px,env(safe-area-inset-bottom)) + var(--pvh,96px))}
 body.ic button{padding:8px 12px;font-size:17px}
 body.ic button.s{padding:3px 8px;font-size:15px}
 body.ic #tools button{padding:6px 10px}
@@ -92,6 +92,7 @@ const ext=mime.includes('mp4')?'mp4':'webm';
 const MIN_FREE=300*2**20; // これを下回ると自動停止
 let stream,rec,segTimer,wake,root,startD,activeName='',seg=0,bytes=0,t0=0,recording=false,stopping=false,note='',torchOn=false;
 const sel=new Set(),cache=new Map();
+let curW=null,stopTimer=0,pend=0;
 const pad=n=>String(n).padStart(2,'0');
 const stamp=()=>{const d=new Date();return ''+d.getFullYear()+pad(d.getMonth()+1)+pad(d.getDate())+'_'+pad(d.getHours())+pad(d.getMinutes())+pad(d.getSeconds())};
 const fmt=b=>b>=2**30?(b/2**30).toFixed(2)+' GB':(b/2**20).toFixed(1)+' MB';
@@ -161,9 +162,10 @@ async function acquire(){
   }
   throw {log};
 }
-function failDlg(log){$('dlgmsg').textContent=log.join('\n');if(!$('dlg').open)$('dlg').showModal()}
+function failDlg(log){if(recording){msg(log.join(' / '));return}$('dlgmsg').textContent=log.join('\n');if(!$('dlg').open)$('dlg').showModal()}
 let camSeq=0;
 async function startCam(){
+  if(recording)return; // 録画中はカメラを作り直さない
   if(!window.isSecureContext||!navigator.mediaDevices){failDlg(['このページは安全な接続(HTTPS)ではないため、カメラを使えません']);return}
   const my=++camSeq;
   v.srcObject=null;
@@ -192,18 +194,19 @@ async function startCam(){
 
 function lock(on){
   ['face','res','fps','aud','br','seg','codec','subj','tpl','sid'].forEach(i=>$(i).disabled=on);
-  lab($('rec'),on?'停止':'録画開始');$('rec').classList.toggle('on',on);
+  lab($('rec'),on?'停止':'録画開始');$('rec').classList.toggle('on',on);$('rec').disabled=false;
 }
 
 async function newSeg(){
   const name=await uniq(fname(startD,++seg),curExt());activeName=name;
-  const w=await(await(await dir()).getFileHandle(name,{create:true})).createWritable();
+  const w=await(await(await dir()).getFileHandle(name,{create:true})).createWritable();curW=w;
+  if(stopping){try{await w.close();await(await dir()).removeEntry(name)}catch{}finish();return} // 分割の切り替え中に停止が押された場合
   const r=rec=new MediaRecorder(stream,{mimeType:curMime()||undefined,videoBitsPerSecond:+$('br').value*1e6});
   let chain=Promise.resolve();
   r.ondataavailable=e=>{
     if(!e.data.size)return;
-    bytes+=e.data.size;
-    chain=chain.then(()=>w.write(e.data)).catch(err=>{warn('書き込みエラーのため停止しました('+err.name+')');stopRec()});
+    const z=e.data.size;bytes+=z;pend+=z;
+    chain=chain.then(()=>w.write(e.data)).then(()=>{pend-=z},err=>{pend-=z;warn('書き込みエラーのため停止しました('+err.name+')');stopRec()});
   };
   r.onstop=async()=>{
     clearTimeout(segTimer);
@@ -221,19 +224,30 @@ async function startRec(){
   if(!stream?.active)return msg('カメラが起動していません');
   if(await free()<MIN_FREE)return msg('空き容量が不足しています。「書き出し済みを削除」で容量を空けられます');
   navigator.storage.persist?.();
-  startD=new Date();seg=0;bytes=0;t0=Date.now();stopping=false;recording=true;note='';msg('');
+  startD=new Date();seg=0;bytes=0;t0=Date.now();stopping=false;recording=true;note='';pend=0;msg('');lock(true); // 画面表示を先に切り替える(連打対策)
   try{wake=await navigator.wakeLock?.request('screen')}catch{}
-  lock(true);
   try{await newSeg()}catch(e){warn('録画を開始できません('+e.message+')');finish()}
 }
-function stopRec(){stopping=true;if(rec&&rec.state!=='inactive')rec.stop()}
-function finish(){recording=false;activeName='';wake?.release().catch(()=>{});lock(false);msg(note||'保存しました');note='';list();autoGc()}
+function stopRec(){
+  if(!recording)return;
+  stopping=true;clearTimeout(segTimer);
+  if(rec&&rec.state!=='inactive'){try{rec.stop()}catch{}}
+  lab($('rec'),'停止中…');$('rec').disabled=true;msg('停止処理中…(書き込みの完了を待っています)');
+  clearTimeout(stopTimer);stopTimer=setTimeout(forceFinish,15000);
+}
+async function forceFinish(){ // 15秒たっても終わらないときは画面を戻す
+  if(!recording)return;
+  try{await Promise.race([curW?.close(),sleep(3000)])}catch{}
+  warn('停止処理が終わらなかったため強制的に終了しました。最後の部分が欠けている可能性があります');
+  finish();
+}
+function finish(){clearTimeout(stopTimer);clearTimeout(segTimer);recording=false;activeName='';wake?.release().catch(()=>{});lock(false);msg(note||'保存しました');note='';list();autoGc()}
 
 async function tick(){
   const f=await free();
   if(!recording){$('info').textContent='空き容量 約'+fmt(f);return}
   const s=Math.floor((Date.now()-t0)/1000);
-  $('info').textContent=`● ${pad(s/3600|0)}:${pad(s/60%60|0)}:${pad(s%60)}   ${fmt(bytes)}   空き約${fmt(f)}`;
+  $('info').textContent=`● ${pad(s/3600|0)}:${pad(s/60%60|0)}:${pad(s%60)}   ${fmt(bytes)}   空き約${fmt(f)}${pend>2**20?'   書込待ち '+fmt(pend):''}`;
   if(f<MIN_FREE){warn('空き容量が少ないため停止しました');stopRec()}
 }
 
@@ -294,12 +308,14 @@ $('torch').onclick=async()=>{
 /* ファイル名: 科目・学籍番号はこの端末のlocalStorageにだけ保存(コードには含まれない) */
 const ls={get:(k,d)=>{try{return JSON.parse(localStorage.getItem('c_'+k))??d}catch{return d}},set:(k,v)=>{try{localStorage.setItem('c_'+k,JSON.stringify(v))}catch{}}};
 /* ボタン表示(文字/マーク)とプレビューの縮小 */
-const ICON={'録画開始':'🔴','停止':'⏹','静止画':'📷','ライト点灯':'🔦','ライト消灯':'🔦✕','縮小':'↘','拡大':'↖','開く':'👁','保存':'💾','PNG':'🖼','削除':'🗑','消去':'🗑','コピー':'📋','追加':'＋','全選択/解除':'☑','選択画像をPDFに':'📄','選択を削除':'☑🗑','書き出し済みを削除':'💾🗑','すべて削除':'⚠🗑'};
+const ICON={'録画開始':'●','停止':'■','静止画':'📷','ライト点灯':'🔦','ライト消灯':'🔦✕','縮小':'↘','拡大':'↖','開く':'👁','保存':'💾','PNG':'🖼','削除':'🗑','消去':'🗑','コピー':'📋','追加':'＋','全選択/解除':'☑','選択画像をPDFに':'📄','選択を削除':'☑🗑','書き出し済みを削除':'💾🗑','すべて削除':'⚠🗑'};
 let iconMode=ls.get('bm','text')==='icon';
 function lab(b,t){b.dataset.t=t;b.textContent=iconMode?(ICON[t]||t):t;b.title=t;b.setAttribute('aria-label',t)}
 function relabel(){document.querySelectorAll('button[data-t]').forEach(b=>lab(b,b.dataset.t));document.body.classList.toggle('ic',iconMode)}
 $('bm').onchange=()=>{iconMode=$('bm').value==='icon';ls.set('bm',$('bm').value);relabel()};
-function setPv(){const sm=ls.get('pv','L')==='S';document.body.classList.toggle('sm',sm);document.body.dataset.pos=ls.get('pos','1');lab($('pvsz'),sm?'拡大':'縮小')}
+function setPv(){const sm=ls.get('pv','L')==='S';document.body.classList.toggle('sm',sm);document.body.dataset.pos=ls.get('pos','1');lab($('pvsz'),sm?'拡大':'縮小');fitPv()}
+function fitPv(){document.body.style.setProperty('--pvh',(document.body.classList.contains('sm')?v.offsetHeight:0)+16+'px')} // 縮小プレビューの実際の高さ分だけ余白を空ける
+['loadedmetadata','resize'].forEach(e=>v.addEventListener(e,fitPv));
 $('pvsz').onclick=()=>{ls.set('pv',ls.get('pv','L')==='S'?'L':'S');setPv()};
 v.onclick=()=>{if(document.body.classList.contains('sm')){ls.set('pos',String((+ls.get('pos','1')+1)%4));setPv()}}; // 縮小中は押すたびに四隅を移動
 let subjects=ls.get('subjects',['有機化学','物理化学','物理実験','無機化学']),tpls=ls.get('tpl',{});
