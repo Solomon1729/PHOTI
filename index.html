@@ -39,6 +39,7 @@ body.sm[data-pos="1"],body.sm[data-pos="2"]{padding-bottom:calc(max(16px,env(saf
 body.ic button{padding:8px 12px;font-size:17px}
 body.ic button.s{padding:3px 8px;font-size:15px}
 body.ic #tools button{padding:6px 10px}
+#memo{display:block;width:100%;height:68vh;height:68svh;min-height:240px;resize:vertical;font:inherit;color:var(--ink);background:#fff;border:1px solid var(--line);border-radius:6px;padding:8px}
 input[type=text]{font:inherit;color:var(--ink);background:#fff;border:1px solid var(--line);border-radius:6px;padding:6px 8px;width:100%}
 .inl{display:flex;gap:6px;align-items:center}.inl select{flex:1}
 .hint{color:var(--mut);font-size:13px}
@@ -66,6 +67,9 @@ a{color:#0b5cad}
 <div id="pv" class="hint"></div>
 <div class="hint">使える項目: {科目} {学籍番号} {日付} {時刻} {日時} {連番}。ファイル名は科目ごとに別々に設定できます。科目名と学籍番号はこの端末にだけ保存され、公開するファイルには含まれません。</div>
 </details>
+<details id="dmemo" open><summary>メモ</summary>
+<textarea id="memo" placeholder="自由にメモできます(この端末にだけ自動保存されます)" autocomplete="off" spellcheck="false"></textarea>
+</details>
 <details id="dset"><summary>設定</summary>
 <div class="grid">
 <label for="face">カメラ</label><select id="face"><option value="environment">背面</option><option value="user">前面</option></select>
@@ -86,13 +90,13 @@ a{color:#0b5cad}
 <script>
 'use strict';
 const $=id=>document.getElementById(id),v=$('v');
-const MIMES=['video/mp4;codecs=avc1,mp4a.40.2','video/mp4','video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'];
+const MIMES=['video/webm;codecs=vp8,opus','video/webm;codecs=vp9,opus','video/webm','video/mp4;codecs=avc1,mp4a.40.2','video/mp4']; // WebMは録画中に逐次保存できる。MP4はこの環境では停止時にまとめて出力される
 const mime=window.MediaRecorder?MIMES.find(m=>MediaRecorder.isTypeSupported(m))||'':'';
 const ext=mime.includes('mp4')?'mp4':'webm';
 const MIN_FREE=300*2**20; // これを下回ると自動停止
 let stream,rec,segTimer,wake,root,startD,activeName='',seg=0,bytes=0,t0=0,recording=false,stopping=false,note='',torchOn=false;
 const sel=new Set(),cache=new Map();
-let curW=null,stopTimer=0,pend=0;
+let curW=null,stopTimer=0,pend=0,curS=null,nchunk=0,slog={},noChunkWarned=false;
 const pad=n=>String(n).padStart(2,'0');
 const stamp=()=>{const d=new Date();return ''+d.getFullYear()+pad(d.getMonth()+1)+pad(d.getDate())+'_'+pad(d.getHours())+pad(d.getMinutes())+pad(d.getSeconds())};
 const fmt=b=>b>=2**30?(b/2**30).toFixed(2)+' GB':(b/2**20).toFixed(1)+' MB';
@@ -112,8 +116,8 @@ const curMime=()=>{const c=$('codec').value;return c&&MediaRecorder.isTypeSuppor
 const curExt=()=>curMime().includes('mp4')?'mp4':'webm';
 function fillCodec(){
   if(!window.MediaRecorder)return;
-  for(const [n,m] of [['自動(MP4優先)',''],['H.264 (MP4)','video/mp4;codecs=avc1,mp4a.40.2'],['VP9 (WebM)','video/webm;codecs=vp9,opus'],['VP8 (WebM)','video/webm;codecs=vp8,opus']])
-    if(!m||MediaRecorder.isTypeSupported(m))$('codec').add(new Option(n,m));
+  const L=[['自動(WebM・逐次保存)',['']],['WebM VP8(逐次保存)',['video/webm;codecs=vp8,opus']],['WebM VP9(逐次保存)',['video/webm;codecs=vp9,opus']],['MP4(終了時にまとめて保存)',['video/mp4;codecs=avc1,mp4a.40.2','video/mp4']]];
+  for(const [n,c] of L){const m=c.find(x=>!x||MediaRecorder.isTypeSupported(x));if(m!==undefined)$('codec').add(new Option(n,m))}
 }
 function restore(){ // 前回の設定を復元し、変更のたびに保存する
   for(const i of ['face','res','fps','br','seg','codec']){
@@ -201,47 +205,62 @@ async function newSeg(){
   const name=await uniq(fname(startD,++seg),curExt());activeName=name;
   const w=await(await(await dir()).getFileHandle(name,{create:true})).createWritable();curW=w;
   if(stopping){try{await w.close();await(await dir()).removeEntry(name)}catch{}finish();return} // 分割の切り替え中に停止が押された場合
+  const S=curS={w,chain:Promise.resolve(),done:false};
   const r=rec=new MediaRecorder(stream,{mimeType:curMime()||undefined,videoBitsPerSecond:+$('br').value*1e6});
-  let chain=Promise.resolve();
   r.ondataavailable=e=>{
-    if(!e.data.size)return;
-    const z=e.data.size;bytes+=z;pend+=z;
-    chain=chain.then(()=>w.write(e.data)).then(()=>{pend-=z},err=>{pend-=z;warn('書き込みエラーのため停止しました('+err.name+')');stopRec()});
+    if(!e.data.size||S.done)return;
+    const z=e.data.size;bytes+=z;pend+=z;nchunk++;
+    S.chain=S.chain.then(()=>w.write(e.data)).then(()=>{pend-=z},err=>{pend-=z;warn('書き込みエラーのため停止しました('+err.name+')');stopRec()});
   };
-  r.onstop=async()=>{
-    clearTimeout(segTimer);
-    await chain;
-    try{await w.close()}catch(e){warn('保存エラー('+e.name+')')}
-    list();
-    if(!stopping&&stream.active)newSeg().catch(e=>{warn('分割に失敗しました('+e.name+')');finish()});else finish();
-  };
+  r.onstop=()=>{if(stopping)slog.ev=performance.now();finalizeSeg(S)};
   r.start(1000); // 1秒ごとにデータを受け取りディスクへ書く
   const m=+$('seg').value;
   if(m)segTimer=setTimeout(()=>{if(r.state==='recording')r.stop()},m*60000);
+}
+// 1つのファイルを確定する。書き込み待ち・確定の各段階に上限(60秒)を付け、止まっていても先へ進める
+async function finalizeSeg(S){
+  if(S.done)return;S.done=true;
+  clearTimeout(segTimer);
+  await Promise.race([S.chain,sleep(60000)]);
+  if(stopping)slog.chain=performance.now();
+  try{await Promise.race([S.w.close(),sleep(60000)])}catch(e){warn('保存エラー('+e.name+')')}
+  if(stopping)slog.close=performance.now();
+  list();
+  if(!stopping&&stream.active)newSeg().catch(e=>{warn('分割に失敗しました('+e.name+')');finish()});else finish();
 }
 
 async function startRec(){
   if(!stream?.active)return msg('カメラが起動していません');
   if(await free()<MIN_FREE)return msg('空き容量が不足しています。「書き出し済みを削除」で容量を空けられます');
   navigator.storage.persist?.();
-  startD=new Date();seg=0;bytes=0;t0=Date.now();stopping=false;recording=true;note='';pend=0;msg('');lock(true); // 画面表示を先に切り替える(連打対策)
+  startD=new Date();seg=0;bytes=0;nchunk=0;noChunkWarned=false;slog={};t0=Date.now();stopping=false;recording=true;note='';pend=0;msg('');lock(true); // 画面表示を先に切り替える(連打対策)
   try{wake=await navigator.wakeLock?.request('screen')}catch{}
   try{await newSeg()}catch(e){warn('録画を開始できません('+e.message+')');finish()}
 }
 function stopRec(){
-  if(!recording)return;
-  stopping=true;clearTimeout(segTimer);
+  if(!recording||stopping)return;
+  stopping=true;slog={t0:performance.now()};clearTimeout(segTimer);
+  const S=curS;
   if(rec&&rec.state!=='inactive'){try{rec.stop()}catch{}}
-  lab($('rec'),'停止中…');$('rec').disabled=true;msg('停止処理中…(書き込みの完了を待っています)');
-  clearTimeout(stopTimer);stopTimer=setTimeout(forceFinish,15000);
+  lab($('rec'),'停止中…');$('rec').disabled=true;msg('停止処理中…(録画データの書き込みを完了しています)');
+  setTimeout(()=>{if(S&&!S.done)finalizeSeg(S)},30000); // 録画終了の通知が来なくても、30秒後には保存の確定に進む
+  clearTimeout(stopTimer);stopTimer=setTimeout(forceFinish,150000);
 }
-async function forceFinish(){ // 15秒たっても終わらないときは画面を戻す
+function forceFinish(){ // 2分半たっても終わらないときだけ、画面を戻す
   if(!recording)return;
-  try{await Promise.race([curW?.close(),sleep(3000)])}catch{}
-  warn('停止処理が終わらなかったため強制的に終了しました。最後の部分が欠けている可能性があります');
+  warn('停止処理に時間がかかっているため画面を戻しました。保存は裏で続いている場合があります');
   finish();
 }
-function finish(){clearTimeout(stopTimer);clearTimeout(segTimer);recording=false;activeName='';wake?.release().catch(()=>{});lock(false);msg(note||'保存しました');note='';list();autoGc()}
+function finish(){
+  clearTimeout(stopTimer);clearTimeout(segTimer);
+  const sec=slog.t0?(performance.now()-slog.t0)/1000:0;
+  if(sec>4&&!note){ // 停止に時間がかかったときだけ、どの段階で時間がかかったかを表示する
+    const a=slog.ev?(slog.ev-slog.t0)/1000:null,b=slog.chain&&slog.ev?(slog.chain-slog.ev)/1000:null,c=slog.close&&slog.chain?(slog.close-slog.chain)/1000:null;
+    const f=x=>x==null?'-':x.toFixed(1);
+    note=`保存しました(停止に${sec.toFixed(1)}秒: 録画終了の通知待ち ${a==null?'なし':f(a)} / 書き込み待ち ${f(b)} / 保存の確定 ${f(c)} ※単位は秒)`;
+  }
+  slog={};recording=false;activeName='';wake?.release().catch(()=>{});lock(false);msg(note||'保存しました');note='';list();autoGc();
+}
 
 async function tick(){
   const f=await free();
@@ -249,6 +268,7 @@ async function tick(){
   const s=Math.floor((Date.now()-t0)/1000);
   $('info').textContent=`● ${pad(s/3600|0)}:${pad(s/60%60|0)}:${pad(s%60)}   ${fmt(bytes)}   空き約${fmt(f)}${pend>2**20?'   書込待ち '+fmt(pend):''}`;
   if(f<MIN_FREE){warn('空き容量が少ないため停止しました');stopRec()}
+  if(!stopping&&s>=6&&nchunk<=2&&!noChunkWarned){noChunkWarned=true;msg('録画データが6秒たってもほとんど届いていません。この録画形式は停止時にまとめて書き込まれるため、長時間の録画では停止に時間がかかり、メモリも使います。設定の「録画形式」をWebMにすると逐次保存されます')}
 }
 
 $('snap').onclick=async()=>{
@@ -345,6 +365,10 @@ $('subj').onchange=()=>{ls.set('subj',$('subj').value);loadTpl()};
 $('tpl').oninput=()=>{tpls[$('subj').value]=$('tpl').value;ls.set('tpl',tpls);updPv()};
 $('sid').value=ls.get('sid','');
 $('sid').oninput=()=>{ls.set('sid',$('sid').value);updPv()};
+$('memo').value=ls.get('memo','');
+let memoT=0;const memoSave=()=>{clearTimeout(memoT);ls.set('memo',$('memo').value)};
+$('memo').oninput=()=>{clearTimeout(memoT);memoT=setTimeout(memoSave,400)};
+addEventListener('pagehide',memoSave);document.addEventListener('visibilitychange',()=>{if(document.hidden)memoSave()});
 $('sfmt').value=ls.get('sfmt','jpeg');
 $('sfmt').onchange=()=>ls.set('sfmt',$('sfmt').value);
 $('sadd').onclick=()=>{
