@@ -62,6 +62,18 @@ li input[type=checkbox]{margin-right:6px}
 ul{list-style:none;margin:0;padding:0}
 li{padding:7px 0;border-bottom:1px solid var(--line);word-break:break-all}
 a{color:#0b5cad}
+/* ファイル一覧: 左の枠(選択エリア)を押して選択、押したままなぞると続けて選択 */
+li.fi{display:flex;align-items:stretch;gap:10px;padding:0}
+.gut{flex:0 0 46px;min-height:48px;display:flex;align-items:center;justify-content:center;background:#dfe3e8;border-right:1px solid var(--line);color:#fff;font-size:20px;font-weight:700;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;cursor:pointer}
+li.fi.on{background:#dbe8f8}
+li.fi.on .gut{background:#0b5cad;border-right-color:#0b5cad}
+li.fi.on .gut::after{content:'✓'}
+.gut:focus-visible{outline:2px solid #0b5cad;outline-offset:-2px}
+.fb{flex:1;min-width:0;padding:6px 0}
+.nm{display:block;cursor:pointer;touch-action:manipulation;-webkit-user-select:none;user-select:none}
+.bt{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
+.bt button.s{margin:0}
+#selinfo{height:20px;line-height:20px;margin:2px 0 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 </style>
 </head>
 <body>
@@ -99,7 +111,7 @@ a{color:#0b5cad}
 </div></details>
 <details id="dqr"><summary>QR履歴</summary><div id="qtools"><button class="s" id="qclr">消去</button></div><ul id="qlog"></ul></details>
 <details id="dfile" open><summary>保存ファイル <span id="pst"></span></summary>
-<div id="tools"><button id="sela">全選択/解除</button><button id="expb">選択を書き出し</button><button id="pdfb">選択画像をPDFに</button><button id="seld">選択を削除</button><button id="gcb">書き出し済みを削除</button><button id="alld">すべて削除</button></div><ul id="files"></ul></details>
+<div id="tools"><button id="sela">全選択/解除</button><button id="expb">選択を書き出し</button><button id="pdfb">選択画像をPDFに</button><button id="seld">選択を削除</button><button id="gcb">書き出し済みを削除</button><button id="alld">すべて削除</button></div><div id="selinfo" class="hint"></div><ul id="files"></ul></details>
 <div id="toast"></div>
 <div id="shotmark"></div>
 <div id="adjbar" hidden><span>配置の調整中: ボタンを長押ししてドラッグ</span><button class="s" id="adjdone">完了</button></div>
@@ -145,7 +157,10 @@ function restore(){ // 前回の設定を復元し、変更のたびに保存す
   }
 }
 async function probe(){ // 'none': 映像が来ない / 'black': 真っ暗 / 'ok'
-  await new Promise(r=>setTimeout(r,1500));
+  v.play?.().catch(()=>{}); // 自動再生が止まっていても再生を促す
+  const t1=Date.now();
+  while((!v.videoWidth||v.readyState<2)&&Date.now()-t1<6000)await sleep(200); // 起動の遅いカメラを「映像なし」と誤判定しないよう、最大6秒待つ
+  await sleep(1200); // 最初の数コマは暗いことがあるので、少し待ってから明るさを見る
   if(!v.videoWidth||v.readyState<2)return 'none';
   const c=document.createElement('canvas');c.width=32;c.height=18;
   const x=c.getContext('2d');x.drawImage(v,0,0,32,18);
@@ -202,7 +217,7 @@ async function startCam(){
   if(r.name==='音声なし'){$('aud').checked=false;msg('マイクを使えないため音声なしで起動しました')}
   else if(r.name!=='要求どおり')msg(`要求どおりでは起動できず、「${r.name}」で起動しました`);
   const [w,h]=$('res').value.split('x').map(Number);
-  v.srcObject=stream;torchOn=false;
+  v.srcObject=stream;v.play?.().catch(()=>{});torchOn=false;
   const t=stream.getVideoTracks()[0],st=t.getSettings(),cp=t.getCapabilities?.()||{};
   $('torch').hidden=!cp.torch;setTorchUi();
   const same=(st.width===w&&st.height===h)||(st.width===h&&st.height===w);
@@ -211,7 +226,7 @@ async function startCam(){
   if(my!==camSeq)return;
   if(pr==='none'&&lower(`${w}×${h} では映像が来ない`))return;
   if(pr==='black')msg('映像が真っ暗です。レンズが隠れていないか確認し、暗いままなら解像度を下げてください');
-  else if(pr==='none')msg('映像が来ません。別の設定に変えてください');
+  else if(pr==='none')msg(`映像が来ません。別の設定に変えてください(カメラ:${t.readyState}${t.muted?'・信号なし':''} / 再生:${v.readyState})`);
 }
 
 function lock(on){
@@ -621,17 +636,87 @@ async function list(){
   const ul=$('files');ul.replaceChildren();
   if(!it.length){const li=document.createElement('li');li.textContent='録画または静止画を保存するとここに並びます';ul.append(li)}
   for(const [n,f] of it){
-    const li=document.createElement('li'),s=document.createElement('span');
-    const cb=Object.assign(document.createElement('input'),{type:'checkbox',checked:sel.has(n),onchange:()=>cb.checked?sel.add(n):sel.delete(n)});
+    const li=document.createElement('li'),s=document.createElement('span'),g=document.createElement('span'),fb=document.createElement('div'),bt=document.createElement('div');
+    li.className='fi'+(sel.has(n)?' on':'');li.dataset.n=n;
+    g.className='gut';g.tabIndex=0;g.setAttribute('role','checkbox');g.setAttribute('aria-checked',sel.has(n));g.setAttribute('aria-label',n+' を選択');
+    fb.className='fb';s.className='nm';bt.className='bt';
     s.textContent=`${n}  ${fmt(f.size)}${exp[n]?'  [書き出し済み]':''}`;
-    li.append(cb,s);
-    if(!/\.pdf$/i.test(n))li.append(btn('開く',()=>{const u=URL.createObjectURL(typed(f,n));window.open(u,'_blank');setTimeout(()=>URL.revokeObjectURL(u),6e5)}));
-    li.append(btn('保存',()=>{dl(typed(f,n),n);mark(n)}));
-    if(/\.jpe?g$/i.test(n))li.append(btn('PNG',async()=>{try{dl(await blob(draw(await createImageBitmap(f)),'image/png'),n.replace(/\.[^.]+$/,'.png'));mark(n)}catch(e){msg('PNGに変換できません('+e.name+')')}}));
-    li.append(btn('削除',async()=>{if(!confirm(n+' を削除しますか?'))return;try{await(await dir()).removeEntry(n)}catch(e){msg('削除できません('+e.name+')')}list()}));
-    ul.append(li);
+    if(!/\.pdf$/i.test(n))bt.append(btn('開く',()=>{const u=URL.createObjectURL(typed(f,n));window.open(u,'_blank');setTimeout(()=>URL.revokeObjectURL(u),6e5)}));
+    bt.append(btn('保存',()=>{dl(typed(f,n),n);mark(n)}));
+    if(/\.jpe?g$/i.test(n))bt.append(btn('PNG',async()=>{try{dl(await blob(draw(await createImageBitmap(f)),'image/png'),n.replace(/\.[^.]+$/,'.png'));mark(n)}catch(e){msg('PNGに変換できません('+e.name+')')}}));
+    bt.append(btn('削除',async()=>{if(!confirm(n+' を削除しますか?'))return;try{await(await dir()).removeEntry(n)}catch(e){msg('削除できません('+e.name+')')}list()}));
+    fb.append(s,bt);li.append(g,fb);ul.append(li);
   }
+  selInfo();
 }
+
+/* ファイル選択: 左の枠を押すと切り替え。押したまま上下になぞると続けて選択(画面の上端・下端で自動スクロール) */
+const FL=$('files');
+function selInfo(){
+  let z=0;for(const n of sel)z+=cache.get(n)?.size||0;
+  $('selinfo').textContent=sel.size?`選択中 ${sel.size}件(${fmt(z)})`:'左の枠をタップで選択/押したままなぞって連続選択';
+}
+function setSel(li,on){
+  const n=li.dataset.n;on?sel.add(n):sel.delete(n);
+  li.classList.toggle('on',on);li.firstChild.setAttribute('aria-checked',on);
+}
+function rowAtY(y){ // 指の高さにある行を二分探索(一覧の外なら端の行)。固定表示の映像などが重なっていても影響されない
+  const r=FL.children,n=r.length;
+  if(!n||!r[0].classList.contains('fi'))return -1;
+  let lo=0,hi=n-1;
+  while(lo<hi){const m=(lo+hi)>>1;if(r[m].getBoundingClientRect().bottom<=y)lo=m+1;else hi=m}
+  return lo;
+}
+let drag=null,dragRaf=0;
+function dragApply(){
+  const d=drag;if(!d)return;
+  const i=rowAtY(d.y);if(i<0)return;
+  const a=Math.min(i,d.a),b=Math.max(i,d.a),R=FL.children;
+  for(let k=d.lo;k<=d.hi;k++)if((k<a||k>b)&&R[k]){const o=d.orig.get(R[k].dataset.n);if(o!==undefined)setSel(R[k],o)} // なぞり戻したら元に戻す
+  for(let k=a;k<=b;k++){const li=R[k];if(!li)continue;const n=li.dataset.n;if(!d.orig.has(n))d.orig.set(n,sel.has(n));if(sel.has(n)!==d.on)setSel(li,d.on)}
+  d.lo=a;d.hi=b;selInfo();
+}
+function dragLoop(){ // 指が画面の上端・下端に近い間、自動でスクロールして選び続ける
+  cancelAnimationFrame(dragRaf);
+  const step=()=>{
+    if(!drag)return;
+    const Z=90,h=innerHeight,y=drag.y;let dy=0;
+    if(drag.moved){
+      if(y<Z)dy=-Math.min(28,Math.ceil((Z-Math.max(y,0))/Z*28));
+      else if(y>h-Z)dy=Math.min(28,Math.ceil((Math.min(y,h)-(h-Z))/Z*28));
+    }
+    if(dy){const b=scrollY;scrollBy(0,dy);if(scrollY!==b)dragApply()}
+    dragRaf=requestAnimationFrame(step);
+  };
+  dragRaf=requestAnimationFrame(step);
+}
+FL.addEventListener('pointerdown',e=>{
+  const g=e.target.closest?.('.gut');if(!g||(e.pointerType==='mouse'&&e.button!==0))return;
+  const li=g.parentNode,i=Array.prototype.indexOf.call(FL.children,li);
+  e.preventDefault();
+  try{FL.setPointerCapture(e.pointerId)}catch{}
+  drag={id:e.pointerId,y:e.clientY,y0:e.clientY,moved:false,on:!sel.has(li.dataset.n),a:i,lo:i,hi:i,orig:new Map()};
+  dragApply();dragLoop();
+});
+FL.addEventListener('pointermove',e=>{
+  if(!drag||e.pointerId!==drag.id)return;
+  drag.y=e.clientY;if(Math.abs(e.clientY-drag.y0)>10)drag.moved=true;
+  dragApply();
+});
+const dragEnd=e=>{if(!drag||(e&&e.pointerId!==drag.id))return;drag=null;cancelAnimationFrame(dragRaf)};
+FL.addEventListener('pointerup',dragEnd);
+FL.addEventListener('pointercancel',dragEnd);
+addEventListener('blur',()=>dragEnd());
+FL.addEventListener('contextmenu',e=>{if(e.target.closest?.('.gut'))e.preventDefault()});
+FL.addEventListener('click',e=>{ // ファイル名を押しても切り替え
+  const s=e.target.closest?.('.nm');if(!s)return;
+  const li=s.closest('li.fi');setSel(li,!sel.has(li.dataset.n));selInfo();
+});
+FL.addEventListener('keydown',e=>{
+  if(e.key!==' '&&e.key!=='Enter')return;
+  const g=e.target.closest?.('.gut');if(!g)return;
+  e.preventDefault();const li=g.parentNode;setSel(li,!sel.has(li.dataset.n));selInfo();
+});
 
 /* 書き出し記録と自動整理(GC) */
 let exp={};
