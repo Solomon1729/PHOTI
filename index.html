@@ -39,6 +39,8 @@ body.sm[data-pos="1"],body.sm[data-pos="2"]{padding-bottom:calc(max(16px,env(saf
 body.ic button{padding:8px 12px;font-size:17px}
 body.ic button.s{padding:3px 8px;font-size:15px}
 body.ic #tools button{padding:6px 10px}
+#toast{position:fixed;left:50%;bottom:max(16px,env(safe-area-inset-bottom));transform:translateX(-50%);max-width:90vw;background:var(--ink);color:#fff;padding:10px 14px;border-radius:8px;font-size:14px;z-index:20;opacity:0;pointer-events:none;transition:opacity .2s}
+#toast.on{opacity:.96}
 #memo{display:block;width:100%;height:68vh;height:68svh;min-height:240px;resize:vertical;font:inherit;color:var(--ink);background:#fff;border:1px solid var(--line);border-radius:6px;padding:8px}
 input[type=text]{font:inherit;color:var(--ink);background:#fff;border:1px solid var(--line);border-radius:6px;padding:6px 8px;width:100%}
 .inl{display:flex;gap:6px;align-items:center}.inl select{flex:1}
@@ -86,6 +88,7 @@ a{color:#0b5cad}
 <details id="dqr"><summary>QR履歴</summary><div id="qtools"><button class="s" id="qclr">消去</button></div><ul id="qlog"></ul></details>
 <details id="dfile" open><summary>保存ファイル <span id="pst"></span></summary>
 <div id="tools"><button id="sela">全選択/解除</button><button id="pdfb">選択画像をPDFに</button><button id="seld">選択を削除</button><button id="gcb">書き出し済みを削除</button><button id="alld">すべて削除</button></div><ul id="files"></ul></details>
+<div id="toast"></div>
 <dialog id="dlg"><b>カメラを起動できません</b><div id="dlgmsg" class="hint"></div><div class="row"><button id="dlgretry">もう一度リクエスト</button><button id="dlgclose">閉じる</button></div></dialog>
 <script>
 'use strict';
@@ -96,11 +99,12 @@ const ext=mime.includes('mp4')?'mp4':'webm';
 const MIN_FREE=300*2**20; // これを下回ると自動停止
 let stream,rec,segTimer,wake,root,startD,activeName='',seg=0,bytes=0,t0=0,recording=false,stopping=false,note='',torchOn=false;
 const sel=new Set(),cache=new Map();
-let curW=null,stopTimer=0,pend=0,curS=null,nchunk=0,slog={},noChunkWarned=false;
+let curW=null,stopTimer=0,pend=0,curS=null,nchunk=0,slog={},noChunkWarned=false,toastT=0;
 const pad=n=>String(n).padStart(2,'0');
 const stamp=()=>{const d=new Date();return ''+d.getFullYear()+pad(d.getMonth()+1)+pad(d.getDate())+'_'+pad(d.getHours())+pad(d.getMinutes())+pad(d.getSeconds())};
 const fmt=b=>b>=2**30?(b/2**30).toFixed(2)+' GB':(b/2**20).toFixed(1)+' MB';
-const msg=t=>$('st').textContent=t, warn=t=>{note=t;msg(t)};
+function toast(t){const e=$('toast');e.textContent=t;e.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>e.classList.remove('on'),4500)}
+const msg=t=>{$('st').textContent=t;if(t)toast(t)}, warn=t=>{note=t;msg(t)}; // 状態欄は画面上部にあるので、画面下にも一時表示する
 const dir=async()=>root||(root=await navigator.storage.getDirectory());
 const free=async()=>{const e=await navigator.storage.estimate();return e.quota-e.usage};
 const mt=n=>/\.mp4$/i.test(n)?'video/mp4':/\.webm$/i.test(n)?'video/webm':/\.png$/i.test(n)?'image/png':/\.pdf$/i.test(n)?'application/pdf':'image/jpeg';
@@ -201,9 +205,33 @@ function lock(on){
   lab($('rec'),on?'停止':'録画開始');$('rec').classList.toggle('on',on);$('rec').disabled=false;
 }
 
+// 録画データはWorkerでファイルに「直接」書き込む。createWritableは close() するまで内容がファイルに反映されず、
+// 録画中にタブが閉じられる・アプリが終了すると録画全体が消えて0バイトの動画になるため(途中まででも残るようにする)
+const WSRC=`let ah=null,off=0;
+onmessage=async e=>{const m=e.data;try{
+ if(m.cmd==='open'){const root=await navigator.storage.getDirectory();const fh=await root.getFileHandle(m.name,{create:true});ah=await fh.createSyncAccessHandle();ah.truncate(0);off=0;postMessage({id:m.id,ok:true})}
+ else if(m.cmd==='write'){const u=new Uint8Array(m.buf);ah.write(u,{at:off});off+=u.byteLength;ah.flush();postMessage({id:m.id,ok:true})}
+ else if(m.cmd==='close'){ah.flush();ah.close();ah=null;postMessage({id:m.id,ok:true})}
+}catch(err){postMessage({id:m.id,ok:false,name:err.name,message:err.message})}};`;
+function openWorkerWriter(name){
+  const wk=new Worker(URL.createObjectURL(new Blob([WSRC],{type:'text/javascript'})));
+  let id=0;const waits=new Map();
+  wk.onmessage=e=>{const m=e.data,w=waits.get(m.id);if(!w)return;waits.delete(m.id);m.ok?w.res():w.rej(Object.assign(new Error(m.message),{name:m.name}))};
+  wk.onerror=e=>{for(const w of waits.values())w.rej(new Error(e.message||'worker error'));waits.clear()};
+  const call=(msg,tr)=>new Promise((res,rej)=>{const i=++id;waits.set(i,{res,rej});wk.postMessage({...msg,id:i},tr||[])});
+  return call({cmd:'open',name}).then(()=>({
+    write:async blob=>{const buf=await blob.arrayBuffer();return call({cmd:'write',buf},[buf])},
+    close:async()=>{try{await call({cmd:'close'})}finally{wk.terminate()}}
+  }),err=>{wk.terminate();throw err});
+}
+async function openWriter(name){
+  try{return await openWorkerWriter(name)}catch{} // Workerや同期アクセスが使えない環境では従来の方式
+  const w=await(await(await dir()).getFileHandle(name,{create:true})).createWritable();
+  return {write:blob=>w.write(blob),close:()=>w.close()};
+}
 async function newSeg(){
   const name=await uniq(fname(startD,++seg),curExt());activeName=name;
-  const w=await(await(await dir()).getFileHandle(name,{create:true})).createWritable();curW=w;
+  const w=await openWriter(name);curW=w;
   if(stopping){try{await w.close();await(await dir()).removeEntry(name)}catch{}finish();return} // 分割の切り替え中に停止が押された場合
   const S=curS={w,chain:Promise.resolve(),done:false};
   const r=rec=new MediaRecorder(stream,{mimeType:curMime()||undefined,videoBitsPerSecond:+$('br').value*1e6});
@@ -401,12 +429,32 @@ function pdfFrom(imgs){
   put(`xref\n0 ${T}\n0000000000 65535 f \n${off.slice(1).map(o=>String(o).padStart(10,'0')+' 00000 n \n').join('')}trailer\n<</Size ${T}/Root 1 0 R>>\nstartxref\n${x}\n%%EOF`);
   return new Blob(parts,{type:'application/pdf'});
 }
+function exifOri(u){ // JPEGのEXIFにある向き(1〜8)。なければ1
+  if(u[0]!==0xFF||u[1]!==0xD8)return 1;
+  let i=2;
+  while(i+10<u.length&&u[i]===0xFF){
+    const m=u[i+1],len=(u[i+2]<<8)|u[i+3];
+    if(m===0xE1&&u[i+4]===0x45&&u[i+5]===0x78&&u[i+6]===0x69&&u[i+7]===0x66){
+      const t=i+10,le=u[t]===0x49;
+      const r16=o=>le?(u[o]|(u[o+1]<<8)):((u[o]<<8)|u[o+1]);
+      const r32=o=>le?(u[o]+u[o+1]*256+u[o+2]*65536+u[o+3]*16777216):(u[o]*16777216+u[o+1]*65536+u[o+2]*256+u[o+3]);
+      let o=t+r32(t+4);const n=r16(o);o+=2;
+      for(let k=0;k<n&&o+12<=u.length;k++,o+=12)if(r16(o)===0x0112)return r16(o+8)||1;
+      return 1;
+    }
+    if(m===0xDA)break;
+    i+=2+len;
+  }
+  return 1;
+}
 async function makePdf(files){
   const imgs=[];
   for(const f of files){
-    const bm=await createImageBitmap(f);let b=f;
-    if(!/\.jpe?g$/i.test(f.name))b=await blob(draw(bm),'image/jpeg',.95);
-    imgs.push({w:bm.width,h:bm.height,d:new Uint8Array(await b.arrayBuffer())});
+    const bm=await createImageBitmap(f); // ブラウザがEXIFの向きを反映した寸法で返す
+    let d=null;
+    if(/\.jpe?g$/i.test(f.name)){const u=new Uint8Array(await f.arrayBuffer());if(exifOri(u)===1)d=u} // 向きの指定がないJPEGはそのまま埋め込む
+    if(!d)d=new Uint8Array(await(await blob(draw(bm),'image/jpeg',.95)).arrayBuffer()); // それ以外は向きを反映して描き直す
+    imgs.push({w:bm.width,h:bm.height,d});
   }
   return pdfFrom(imgs);
 }
@@ -437,7 +485,7 @@ $('sela').onclick=()=>{const all=cache.size&&[...cache.keys()].every(n=>sel.has(
 /* ファイル一覧 */
 async function list(){
   const d=await dir(),it=[];
-  for await(const [n,h] of d.entries())if(h.kind==='file')it.push([n,await h.getFile()]);
+  for await(const [n,h] of d.entries())if(h.kind==='file'){try{it.push([n,await h.getFile()])}catch{}} // 録画中でロックされているファイルは一覧に出さない
   it.sort((a,b)=>b[1].lastModified-a[1].lastModified);
   cache.clear();it.forEach(([n,f])=>cache.set(n,f));
   let dirty=false;for(const k in exp)if(!cache.has(k)){delete exp[k];dirty=true}if(dirty)saveExp();
@@ -468,7 +516,7 @@ async function gcScan(manual){
   const d=await dir(),days=+$('gc').value,now=Date.now(),del=[];
   for await(const [n,h] of d.entries()){
     if(h.kind!=='file'||n===activeName)continue;
-    const f=await h.getFile();
+    let f;try{f=await h.getFile()}catch{continue}
     const old=exp[n]&&(manual||(days&&now-exp[n]>days*864e5));
     if(old||(f.size===0&&now-f.lastModified>36e5))del.push([n,f.size]);
   }
