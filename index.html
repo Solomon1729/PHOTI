@@ -8,9 +8,9 @@
 <link rel="icon" href="icon-192.png">
 <title>オフライン録画</title>
 <style>
-:root{--ink:#1c2025;--mut:#5c6670;--line:#d5d9de;--bg:#eef0f2;--rec:#d92d20;color-scheme:light}
+:root{--sbw:36px;--ink:#1c2025;--mut:#5c6670;--line:#d5d9de;--bg:#eef0f2;--rec:#d92d20;color-scheme:light}
 *{box-sizing:border-box}
-body{margin:0 auto;max-width:720px;padding:max(10px,env(safe-area-inset-top)) 12px max(16px,env(safe-area-inset-bottom));background:var(--bg);color:var(--ink);font:15px/1.5 "Hiragino Sans","Noto Sans JP",system-ui,sans-serif}
+body{margin:0 auto;max-width:720px;padding:max(10px,env(safe-area-inset-top)) calc(12px + var(--sbw)) max(16px,env(safe-area-inset-bottom)) 12px;background:var(--bg);color:var(--ink);font:15px/1.5 "Hiragino Sans","Noto Sans JP",system-ui,sans-serif}
 video{display:block;width:100%;max-height:55vh;background:#000;border-radius:6px;object-fit:contain}
 #info{margin-top:6px;color:var(--mut);font-variant-numeric:tabular-nums;min-height:1.5em}
 #st{color:var(--rec);min-height:1.5em}
@@ -30,8 +30,8 @@ dialog{border:1px solid var(--line);border-radius:8px;max-width:92vw;color:var(-
 details>summary{font-weight:600;color:var(--ink)}
 #pvsz{flex:0 0 auto}
 body.sm video{position:fixed;z-index:5;width:auto;height:auto;max-width:128px;max-height:128px;object-fit:contain;box-shadow:0 0 0 2px #fff,0 1px 8px #0007}
-body.sm[data-pos="0"] video{top:max(8px,env(safe-area-inset-top));right:8px}
-body.sm[data-pos="1"] video{bottom:max(8px,env(safe-area-inset-bottom));right:8px}
+body.sm[data-pos="0"] video{top:max(8px,env(safe-area-inset-top));right:calc(8px + var(--sbw))}
+body.sm[data-pos="1"] video{bottom:max(8px,env(safe-area-inset-bottom));right:calc(8px + var(--sbw))}
 body.sm[data-pos="2"] video{bottom:max(8px,env(safe-area-inset-bottom));left:8px}
 body.sm[data-pos="3"] video{top:max(8px,env(safe-area-inset-top));left:8px}
 body.sm[data-pos="0"],body.sm[data-pos="3"]{padding-top:calc(max(10px,env(safe-area-inset-top)) + var(--pvh,96px))}
@@ -39,6 +39,9 @@ body.sm[data-pos="1"],body.sm[data-pos="2"]{padding-bottom:calc(max(16px,env(saf
 body.ic button{padding:8px 12px;font-size:17px}
 body.ic button.s{padding:3px 8px;font-size:15px}
 body.ic #tools button{padding:6px 10px}
+input[type=range]{flex:1;min-width:0}
+.cv{min-width:3.8em;text-align:right;color:var(--mut);font-size:13px}
+label.bad{color:var(--rec)}
 #snap,#rec{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 #snap{touch-action:manipulation}
 .fl{position:fixed!important;z-index:30;min-width:72px;height:56px;margin:0;box-shadow:0 2px 10px #0006}
@@ -62,18 +65,18 @@ li input[type=checkbox]{margin-right:6px}
 ul{list-style:none;margin:0;padding:0}
 li{padding:7px 0;border-bottom:1px solid var(--line);word-break:break-all}
 a{color:#0b5cad}
-/* ファイル一覧: 左の枠(選択エリア)を押して選択、押したままなぞると続けて選択 */
-li.fi{display:flex;align-items:stretch;gap:10px;padding:0}
-.gut{flex:0 0 46px;min-height:48px;display:flex;align-items:center;justify-content:center;background:#dfe3e8;border-right:1px solid var(--line);color:#fff;font-size:20px;font-weight:700;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;cursor:pointer}
-li.fi.on{background:#dbe8f8}
-li.fi.on .gut{background:#0b5cad;border-right-color:#0b5cad}
-li.fi.on .gut::after{content:'✓'}
-.gut:focus-visible{outline:2px solid #0b5cad;outline-offset:-2px}
-.fb{flex:1;min-width:0;padding:6px 0}
-.nm{display:block;cursor:pointer;touch-action:manipulation;-webkit-user-select:none;user-select:none}
-.bt{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
-.bt button.s{margin:0}
-#selinfo{height:20px;line-height:20px;margin:2px 0 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+html{scrollbar-width:none}
+html::-webkit-scrollbar{display:none}
+#sb{position:fixed;right:0;top:env(safe-area-inset-top,0px);bottom:env(safe-area-inset-bottom,0px);width:var(--sbw);z-index:18;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;background:linear-gradient(90deg,transparent,#0000000f)}
+#sb[hidden]{display:none}
+#sbt{position:absolute;left:4px;right:4px;top:0;min-height:72px;border-radius:14px;background:#1c2025a6;box-shadow:0 0 0 1px #fff9;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:5px;will-change:transform}
+#sbt i{display:block;width:14px;height:2px;border-radius:1px;background:#fffd}
+#sb.on #sbt{background:var(--ink)}
+#sbb{position:fixed;right:calc(var(--sbw) + 8px);z-index:18;max-width:64vw;background:var(--ink);color:#fff;border-radius:8px;padding:6px 12px;font-size:16px;line-height:1.35;pointer-events:none;box-shadow:0 2px 10px #0006;font-variant-numeric:tabular-nums}
+#sbb[hidden]{display:none}
+#sbb small{display:block;font-size:12px;opacity:.8;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#autob{font-weight:700;border-color:var(--ink)}
+#exph{margin:2px 0 6px}
 </style>
 </head>
 <body>
@@ -105,13 +108,21 @@ li.fi.on .gut::after{content:'✓'}
 <label for="bm">ボタン表示</label><select id="bm"><option value="text">文字</option><option value="icon">マーク</option></select>
 <label for="sfmt">静止画の形式</label><select id="sfmt"><option value="jpeg">JPEG</option><option value="png">PNG</option></select>
 <label for="bexp">一括書き出し</label><select id="bexp"><option value="each">個別のファイルで保存</option><option value="zip">ZIPにまとめて保存</option></select>
+<label for="zcap">ZIP1個の上限</label><select id="zcap"><option value="512">500 MB</option><option value="1024" selected>1 GB</option><option value="1536">1.5 GB</option></select>
 <label for="burst">連射モード</label><select id="burst"><option value="0">オフ</option><option value="250">ON(約0.25秒おき)</option><option value="500">ON(約0.5秒おき)</option><option value="1000">ON(約1秒おき)</option></select>
 <label for="adjm">ボタン配置</label><span class="inl"><select id="adjm"><option value="0">通常</option><option value="1">ドラッグ調整モード</option></select><button class="s" id="posreset">初期位置</button></span>
 <label for="aud">音声</label><input type="checkbox" id="aud" checked>
 </div></details>
+<details id="dcam" open><summary>カメラ調整</summary>
+<div id="camctl" class="grid"></div>
+<div id="camnone" class="hint" hidden>このカメラでは、調整できる項目がありません。</div>
+<div class="row"><button class="s" id="camreset">初期に戻す</button></div>
+<div class="hint">反映されなかった項目は、名前が赤く表示されます。ISO・露出時間・ピント距離・色温度は、方式を「手動」にすると使えます。調整は前面・背面のカメラごとに保存されます。</div>
+</details>
 <details id="dqr"><summary>QR履歴</summary><div id="qtools"><button class="s" id="qclr">消去</button></div><ul id="qlog"></ul></details>
 <details id="dfile" open><summary>保存ファイル <span id="pst"></span></summary>
-<div id="tools"><button id="sela">全選択/解除</button><button id="expb">選択を書き出し</button><button id="pdfb">選択画像をPDFに</button><button id="seld">選択を削除</button><button id="gcb">書き出し済みを削除</button><button id="alld">すべて削除</button></div><div id="selinfo" class="hint"></div><ul id="files"></ul></details>
+<div id="tools"><button id="autob">画像を自動で書き出し</button><button id="sela">全選択/解除</button><button id="expb">選択を書き出し</button><button id="pdfb">選択画像をPDFに</button><button id="seld">選択を削除</button><button id="gcb">書き出し済みを削除</button><button id="alld">すべて削除</button></div><div id="exph" class="hint"></div><ul id="files"></ul></details>
+<div id="sb" hidden><div id="sbt"><i></i><i></i><i></i></div></div><div id="sbb" hidden></div>
 <div id="toast"></div>
 <div id="shotmark"></div>
 <div id="adjbar" hidden><span>配置の調整中: ボタンを長押ししてドラッグ</span><button class="s" id="adjdone">完了</button></div>
@@ -150,17 +161,14 @@ function fillCodec(){
   for(const [n,c] of L){const m=c.find(x=>!x||MediaRecorder.isTypeSupported(x));if(m!==undefined)$('codec').add(new Option(n,m))}
 }
 function restore(){ // 前回の設定を復元し、変更のたびに保存する
-  for(const i of ['face','res','fps','br','seg','codec','burst','bexp']){
+  for(const i of ['face','res','fps','br','seg','codec','burst','bexp','zcap']){
     const sv=ls.get('s_'+i,null);
     if(sv!==null&&[...$(i).options].some(o=>o.value===sv))$(i).value=sv;
     $(i).addEventListener('change',()=>ls.set('s_'+i,$(i).value));
   }
 }
 async function probe(){ // 'none': 映像が来ない / 'black': 真っ暗 / 'ok'
-  v.play?.().catch(()=>{}); // 自動再生が止まっていても再生を促す
-  const t1=Date.now();
-  while((!v.videoWidth||v.readyState<2)&&Date.now()-t1<6000)await sleep(200); // 起動の遅いカメラを「映像なし」と誤判定しないよう、最大6秒待つ
-  await sleep(1200); // 最初の数コマは暗いことがあるので、少し待ってから明るさを見る
+  await new Promise(r=>setTimeout(r,1500));
   if(!v.videoWidth||v.readyState<2)return 'none';
   const c=document.createElement('canvas');c.width=32;c.height=18;
   const x=c.getContext('2d');x.drawImage(v,0,0,32,18);
@@ -217,16 +225,16 @@ async function startCam(){
   if(r.name==='音声なし'){$('aud').checked=false;msg('マイクを使えないため音声なしで起動しました')}
   else if(r.name!=='要求どおり')msg(`要求どおりでは起動できず、「${r.name}」で起動しました`);
   const [w,h]=$('res').value.split('x').map(Number);
-  v.srcObject=stream;v.play?.().catch(()=>{});torchOn=false;
+  v.srcObject=stream;torchOn=false;
   const t=stream.getVideoTracks()[0],st=t.getSettings(),cp=t.getCapabilities?.()||{};
-  $('torch').hidden=!cp.torch;setTorchUi();
+  $('torch').hidden=!cp.torch;setTorchUi();initCam(t,cp,st);
   const same=(st.width===w&&st.height===h)||(st.width===h&&st.height===w);
   $('cam').textContent=`映像: ${st.width}×${st.height} ${Math.round(st.frameRate||0)}fps`+(cp.width?.max?`(端末の上限 ${cp.width.max}×${cp.height.max})`:'')+(same?'':` ※要求した ${w}×${h} とは異なります`);
   const pr=await probe();
   if(my!==camSeq)return;
   if(pr==='none'&&lower(`${w}×${h} では映像が来ない`))return;
   if(pr==='black')msg('映像が真っ暗です。レンズが隠れていないか確認し、暗いままなら解像度を下げてください');
-  else if(pr==='none')msg(`映像が来ません。別の設定に変えてください(カメラ:${t.readyState}${t.muted?'・信号なし':''} / 再生:${v.readyState})`);
+  else if(pr==='none')msg('映像が来ません。別の設定に変えてください');
 }
 
 function lock(on){
@@ -446,15 +454,88 @@ $('qclr').onclick=()=>{qlog=[];try{localStorage.qlog='[]'}catch{}renderQr()};
 /* ライト(背面カメラの対応端末のみ) */
 function setTorchUi(){const t=$('torch');t.classList.toggle('on',torchOn);lab(t,torchOn?'ライト消灯':'ライト点灯')}
 $('torch').onclick=async()=>{
-  try{await stream.getVideoTracks()[0].applyConstraints({advanced:[{torch:!torchOn}]});torchOn=!torchOn}
-  catch(e){msg('ライトを使えません('+e.name+')')}
+  await applyCam({torch:!torchOn});
+  const st=stream?.getVideoTracks()[0]?.getSettings();torchOn=st&&st.torch!==undefined?!!st.torch:!!camState.torch;
   setTorchUi();
+};
+
+/* カメラ調整: 端末が対応している項目(ズーム・ピント・露出・ISO・ホワイトバランスなど)だけを画面に出す */
+const CAMMODE={continuous:'自動(連続)','single-shot':'自動(1回)',manual:'手動',none:'固定'};
+const CAMUI=[['ズーム','zoom'],['ピント方式','focusMode',CAMMODE],['ピント距離','focusDistance','focusMode'],
+  ['露出方式','exposureMode',CAMMODE],['露出補正','exposureCompensation'],['露出時間','exposureTime','exposureMode'],['ISO','iso','exposureMode'],
+  ['ホワイトバランス方式','whiteBalanceMode',CAMMODE],['色温度(K)','colorTemperature','whiteBalanceMode'],
+  ['シャープネス','sharpness'],['コントラスト','contrast'],['明るさ','brightness'],['彩度','saturation']];
+let camState={},camCaps={},camDef={},camBusy=false,camQueued=false;
+const fmtNum=n=>Math.abs(n)>=100?String(Math.round(n)):String(Math.round(n*100)/100);
+function initCam(t,cp,st){
+  camCaps=cp;camDef={};
+  for(const [,k] of CAMUI)if(cp[k]!==undefined&&st[k]!==undefined)camDef[k]=st[k];
+  camState={...ls.get('cam_'+$('face').value,{})};
+  for(const k of Object.keys(camState))if(cp[k]===undefined)delete camState[k];
+  buildCam();
+  if(Object.keys(camState).length)applyCam({});else syncCam(); // 前回の調整を復元
+}
+function buildCam(){
+  const box=$('camctl');box.replaceChildren();let n=0;
+  for(const [label,key,x] of CAMUI){
+    const c=camCaps[key];if(c===undefined)continue;n++;
+    const lb=document.createElement('label');lb.textContent=label;lb.htmlFor='cm_'+key;lb.id='lb_'+key;
+    let ctl;
+    if(Array.isArray(c)){
+      ctl=document.createElement('select');ctl.id='cm_'+key;
+      for(const m of c)ctl.add(new Option((x&&x[m])||m,m));
+      ctl.onchange=()=>applyCam({[key]:ctl.value});
+    }else{
+      ctl=document.createElement('span');ctl.className='inl';
+      const r=document.createElement('input'),v=document.createElement('span');
+      r.type='range';r.id='cm_'+key;r.min=c.min;r.max=c.max;r.step=c.step||(c.max-c.min)/100;v.className='cv';v.id='cv_'+key;
+      r.oninput=()=>applyCam({[key]:+r.value});
+      ctl.append(r,v);
+    }
+    box.append(lb,ctl);
+  }
+  $('camnone').hidden=n>0;
+}
+async function applyCam(patch){ // 動かしている間も最新の値だけを順に送る。常に全項目をまとめて指定する
+  Object.assign(camState,patch);
+  if(camBusy){camQueued=true;return}
+  camBusy=true;
+  do{
+    camQueued=false;
+    const t=stream?.getVideoTracks()[0];if(!t)break;
+    const adv={};for(const k in camState)if(camState[k]!==undefined)adv[k]=camState[k];
+    try{await t.applyConstraints({advanced:[adv]})}catch(e){msg('カメラの設定を反映できません('+e.name+')')}
+  }while(camQueued);
+  camBusy=false;syncCam();
+  const o={...camState};delete o.torch;ls.set('cam_'+$('face').value,o);
+}
+function syncCam(){ // 実際の設定値を表示し、要求どおりに反映されなかった項目を赤くする
+  const t=stream?.getVideoTracks()[0];if(!t)return;const st=t.getSettings();
+  for(const [,key,x] of CAMUI){
+    const c=camCaps[key],el=$('cm_'+key);if(c===undefined||!el)continue;
+    const cur=st[key],want=camState[key];let ok=true;
+    if(Array.isArray(c)){if(cur!==undefined)el.value=cur;ok=want===undefined||cur===undefined||cur===want}
+    else{
+      if(cur!==undefined&&document.activeElement!==el)el.value=cur;
+      $('cv_'+key).textContent=cur!==undefined?fmtNum(cur):'';
+      if(typeof x==='string'){const m=st[x];el.disabled=m!==undefined&&m!=='manual'}
+      const tol=Math.max(c.step||0,(c.max-c.min)*0.02);ok=want===undefined||cur===undefined||el.disabled||Math.abs(cur-want)<=tol;
+    }
+    $('lb_'+key).classList.toggle('bad',!ok);
+  }
+}
+$('camreset').onclick=async()=>{
+  const nums={},modes={},manual={},MK=['focusMode','exposureMode','whiteBalanceMode'];
+  for(const k in camDef)if(!Array.isArray(camCaps[k]))nums[k]=camDef[k];
+  for(const k of MK)if(Array.isArray(camCaps[k])){if(camCaps[k].includes('manual'))manual[k]='manual';modes[k]=camCaps[k].includes('continuous')?'continuous':(camDef[k]??camCaps[k][0])}
+  // ISO・露出時間・ピント距離・色温度は手動のときだけ効くので、いったん手動にして初期値に戻してから、方式を元に戻す
+  camState={};await applyCam({...nums,...manual});await applyCam({...nums,...modes});
 };
 
 /* ファイル名: 科目・学籍番号はこの端末のlocalStorageにだけ保存(コードには含まれない) */
 const ls={get:(k,d)=>{try{return JSON.parse(localStorage.getItem('c_'+k))??d}catch{return d}},set:(k,v)=>{try{localStorage.setItem('c_'+k,JSON.stringify(v))}catch{}}};
 /* ボタン表示(文字/マーク)とプレビューの縮小 */
-const ICON={'録画開始':'●','停止':'■','静止画':'📷','ライト点灯':'🔦','ライト消灯':'🔦✕','縮小':'↘','拡大':'↖','開く':'👁','保存':'💾','PNG':'🖼','削除':'🗑','消去':'🗑','コピー':'📋','追加':'＋','全選択/解除':'☑','選択画像をPDFに':'📄','選択を書き出し':'☑💾','選択を削除':'☑🗑','書き出し済みを削除':'💾🗑','すべて削除':'⚠🗑'};
+const ICON={'録画開始':'●','停止':'■','静止画':'📷','ライト点灯':'🔦','ライト消灯':'🔦✕','縮小':'↘','拡大':'↖','開く':'👁','保存':'💾','PNG':'🖼','削除':'🗑','消去':'🗑','コピー':'📋','追加':'＋','全選択/解除':'☑','選択画像をPDFに':'📄','選択を書き出し':'☑💾','選択を削除':'☑🗑','書き出し済みを削除':'💾🗑','すべて削除':'⚠🗑','画像を自動で書き出し':'🖼⚡💾','中止':'⏹'};
 let iconMode=ls.get('bm','text')==='icon';
 function lab(b,t){b.dataset.t=t;b.textContent=iconMode?(ICON[t]||t):t;b.title=t;b.setAttribute('aria-label',t)}
 function relabel(){document.querySelectorAll('button[data-t]').forEach(b=>lab(b,b.dataset.t));document.body.classList.toggle('ic',iconMode)}
@@ -570,6 +651,7 @@ $('pdfb').onclick=async()=>{
 /* 一括削除 */
 const pairs=ns=>ns.filter(n=>cache.has(n)&&n!==activeName).map(n=>[n,cache.get(n).size]);
 async function bulkDel(del){
+  if(exporting)return msg('書き出し中は削除できません');
   if(!del.length)return msg('削除できるファイルがありません');
   const un=del.filter(x=>!exp[x[0]]).length,sz=fmt(del.reduce((a,x)=>a+x[1],0));
   if(!confirm(`${del.length}件(${sz})を削除します。`+(un?`\n\n「保存」を押していないファイルが${un}件含まれます。`:'')))return;
@@ -599,27 +681,87 @@ async function makeZip(files,onBytes){
   parts.push(cdb,cat(u32(0x06054b50),u16(0),u16(0),u16(files.length),u16(files.length),u32(cdb.length),u32(off),u16(0)));
   return new Blob(parts,{type:'application/zip'});
 }
-let exporting=false;
+/* ZIPは2GBに近づくと壊れやすいので、1個あたりの上限(設定の「ZIP1個の上限」)を超えないように撮影順で区切って複数のZIPにする */
+const ZCAP=()=>+$('zcap').value*2**20;
+const byTime=(a,b)=>cache.get(a).lastModified-cache.get(b).lastModified||(a<b?-1:1);
+function splitBatches(ns){
+  const cap=ZCAP(),out=[];let cur=[],sz=0;
+  for(const n of ns){const z=cache.get(n).size+300;if(cur.length&&sz+z>cap){out.push(cur);cur=[];sz=0}cur.push(n);sz+=z}
+  if(cur.length)out.push(cur);
+  return out;
+}
+const imgsAll=()=>[...cache.keys()].filter(n=>isImg(n)&&n!==activeName).sort(byTime);
+function updExph(){ // 書き出し済みの印(exp)をもとに、残りの画像を常に表示する
+  const all=imgsAll(),p=all.filter(n=>!exp[n]);
+  $('exph').textContent=!all.length?'':p.length?`画像${all.length}枚のうち、未書き出し ${p.length}枚(${fmt(p.reduce((a,n)=>a+cache.get(n).size,0))}) → ZIP ${splitBatches(p).length}個`:`画像${all.length}枚はすべて書き出し済みです`;
+}
+$('zcap').addEventListener('change',updExph);
+let exporting=false,cancelExp=false;
+// 区切った順にZIPを作って保存する。1個ごとに書き出し済みの印を付けるので、途中で止まっても、続きは未書き出しの分だけが対象になる(重複も抜けも出ない)
+async function runZips(batches,auto){
+  const N=batches.length,base=fname(new Date()),w=String(N).length,r={ok:0,files:0,bytes:0,N,cancelled:false,err:null},added=new Set();
+  let xw=null;try{xw=await navigator.wakeLock?.request('screen')}catch{}
+  try{
+    for(let i=0;i<N;i++){
+      if(cancelExp){r.cancelled=true;break}
+      const ns=batches[i].filter(n=>cache.has(n)&&n!==activeName);
+      if(!ns.length)continue;
+      const tot=ns.reduce((a,n)=>a+cache.get(n).size,0),lb=N>1?`ZIP ${i+1}/${N}`:'ZIP';
+      if(auto){ns.forEach(n=>{sel.add(n);added.add(n)});syncChecks()} // 今回のZIPに入れる画像を選択状態にする
+      if(ns.length===1&&tot>=ZCAP())dl(typed(cache.get(ns[0]),ns[0]),ns[0]); // 1個だけで上限を超えるファイルはZIPにしても小さくならないので、そのまま保存
+      else{
+        let done=0,last=0;
+        const z=await makeZip(ns.map(n=>[n,cache.get(n)]),k=>{
+          if(cancelExp)throw Object.assign(new Error('cancel'),{name:'Cancel'});
+          done+=k;if(Date.now()-last>800){last=Date.now();toast(`${lb} を作成中 ${Math.floor(done/Math.max(1,tot)*100)}%(${fmt(tot)}・${ns.length}件)`)}
+        });
+        dl(z,`${base}${N>1?'_'+String(i+1).padStart(w,'0')+'of'+N:''}.zip`);
+      }
+      ns.forEach(n=>{exp[n]=Date.now();sel.delete(n);added.delete(n)});saveExp();
+      r.ok++;r.files+=ns.length;r.bytes+=tot;
+      await list();
+      if(i<N-1){ // 保存が重ならないよう、サイズに応じて少し待つ(待ち中も中止できる)
+        toast(`${lb} を保存しました(残り${N-1-i}個)`);
+        const until=Date.now()+Math.max(2500,tot/2**20*15);
+        while(Date.now()<until&&!cancelExp)await sleep(250);
+      }
+    }
+  }catch(e){if(e.name==='Cancel')r.cancelled=true;else r.err=e}
+  finally{xw?.release().catch(()=>{});added.forEach(n=>sel.delete(n));syncChecks()}
+  return r;
+}
+function report(r,what){
+  if(r.err)return msg(`ZIP ${r.ok}/${r.N}個(${r.files}件)まで書き出し、${r.err.name}で止まりました。止まったZIPの分は書き出し済みにしていません`);
+  if(r.cancelled)return msg(`中止しました(ZIP ${r.ok}/${r.N}個・${r.files}件を書き出し済み)`);
+  msg(`${what}${r.files}件(${fmt(r.bytes)})をZIP ${r.ok}個に書き出しました`);
+}
+function syncChecks(){for(const li of $('files').children){const n=li.dataset.n,c=li.firstChild;if(n&&c&&c.type==='checkbox')c.checked=sel.has(n)}}
 $('expb').onclick=async()=>{
   if(exporting)return;
-  const ns=[...sel].filter(n=>cache.has(n)&&n!==activeName).sort((a,b)=>cache.get(a).lastModified-cache.get(b).lastModified);
+  const ns=[...sel].filter(n=>cache.has(n)&&n!==activeName).sort(byTime);
   if(!ns.length)return msg('書き出すファイルにチェックを入れてください');
   const total=ns.reduce((a,n)=>a+cache.get(n).size,0);
-  exporting=true;$('expb').disabled=true;
+  exporting=true;cancelExp=false;$('expb').disabled=true;
   try{
-    let zip=$('bexp').value==='zip'&&ns.length>1;
-    if(zip&&total>=0xFFFF0000){toast('合計が4GBを超えるため、ZIPにせず個別に書き出します');zip=false}
-    if(zip){
-      let done=0,last=0;
-      const z=await makeZip(ns.map(n=>[n,cache.get(n)]),k=>{done+=k;if(Date.now()-last>800){last=Date.now();toast(`ZIPを作成中 ${Math.floor(done/Math.max(1,total)*100)}%`)}});
-      dl(z,fname(new Date())+'.zip');
-    }else{
+    if($('bexp').value==='zip'&&ns.length>1)report(await runZips(splitBatches(ns),false),'');
+    else{
       for(let i=0;i<ns.length;i++){dl(typed(cache.get(ns[i]),ns[i]),ns[i]);if(ns.length>1)toast(`書き出し中 ${i+1}/${ns.length}`);await sleep(500)}
+      ns.forEach(n=>{exp[n]=Date.now()});saveExp();list();
+      msg(`${ns.length}件(${fmt(total)})を書き出しました`);
     }
-    ns.forEach(n=>{exp[n]=Date.now()});saveExp();list();
-    msg(`${ns.length}件(${fmt(total)})を書き出しました`);
   }catch(e){msg('書き出せません('+e.name+')')}
-  finally{exporting=false;$('expb').disabled=false}
+  finally{exporting=false;cancelExp=false;$('expb').disabled=false}
+};
+// 画像を自動で書き出し: 未書き出しの画像すべてを、ZIPの上限に収まる範囲ごとに順番に選択してZIPで保存し、全部終わるまで続ける
+$('autob').onclick=async()=>{
+  if(exporting){cancelExp=true;toast('中止します(作成中のZIPは保存されません)');return}
+  const all=imgsAll(),ns=all.filter(n=>!exp[n]);
+  if(!all.length)return msg('書き出せる画像がありません');
+  if(!ns.length)return msg('すべての画像が書き出し済みです');
+  exporting=true;cancelExp=false;$('expb').disabled=true;lab($('autob'),'中止');
+  try{report(await runZips(splitBatches(ns),true),'画像')}
+  catch(e){msg('書き出せません('+e.name+')')}
+  finally{exporting=false;cancelExp=false;$('expb').disabled=false;lab($('autob'),'画像を自動で書き出し')}
 };
 $('seld').onclick=()=>bulkDel(pairs([...sel]));
 $('alld').onclick=()=>bulkDel(pairs([...cache.keys()]));
@@ -636,87 +778,18 @@ async function list(){
   const ul=$('files');ul.replaceChildren();
   if(!it.length){const li=document.createElement('li');li.textContent='録画または静止画を保存するとここに並びます';ul.append(li)}
   for(const [n,f] of it){
-    const li=document.createElement('li'),s=document.createElement('span'),g=document.createElement('span'),fb=document.createElement('div'),bt=document.createElement('div');
-    li.className='fi'+(sel.has(n)?' on':'');li.dataset.n=n;
-    g.className='gut';g.tabIndex=0;g.setAttribute('role','checkbox');g.setAttribute('aria-checked',sel.has(n));g.setAttribute('aria-label',n+' を選択');
-    fb.className='fb';s.className='nm';bt.className='bt';
+    const li=document.createElement('li'),s=document.createElement('span');li.dataset.n=n;
+    const cb=Object.assign(document.createElement('input'),{type:'checkbox',checked:sel.has(n),onchange:()=>cb.checked?sel.add(n):sel.delete(n)});
     s.textContent=`${n}  ${fmt(f.size)}${exp[n]?'  [書き出し済み]':''}`;
-    if(!/\.pdf$/i.test(n))bt.append(btn('開く',()=>{const u=URL.createObjectURL(typed(f,n));window.open(u,'_blank');setTimeout(()=>URL.revokeObjectURL(u),6e5)}));
-    bt.append(btn('保存',()=>{dl(typed(f,n),n);mark(n)}));
-    if(/\.jpe?g$/i.test(n))bt.append(btn('PNG',async()=>{try{dl(await blob(draw(await createImageBitmap(f)),'image/png'),n.replace(/\.[^.]+$/,'.png'));mark(n)}catch(e){msg('PNGに変換できません('+e.name+')')}}));
-    bt.append(btn('削除',async()=>{if(!confirm(n+' を削除しますか?'))return;try{await(await dir()).removeEntry(n)}catch(e){msg('削除できません('+e.name+')')}list()}));
-    fb.append(s,bt);li.append(g,fb);ul.append(li);
+    li.append(cb,s);
+    if(!/\.pdf$/i.test(n))li.append(btn('開く',()=>{const u=URL.createObjectURL(typed(f,n));window.open(u,'_blank');setTimeout(()=>URL.revokeObjectURL(u),6e5)}));
+    li.append(btn('保存',()=>{dl(typed(f,n),n);mark(n)}));
+    if(/\.jpe?g$/i.test(n))li.append(btn('PNG',async()=>{try{dl(await blob(draw(await createImageBitmap(f)),'image/png'),n.replace(/\.[^.]+$/,'.png'));mark(n)}catch(e){msg('PNGに変換できません('+e.name+')')}}));
+    li.append(btn('削除',async()=>{if(!confirm(n+' を削除しますか?'))return;try{await(await dir()).removeEntry(n)}catch(e){msg('削除できません('+e.name+')')}list()}));
+    ul.append(li);
   }
-  selInfo();
+  updExph();
 }
-
-/* ファイル選択: 左の枠を押すと切り替え。押したまま上下になぞると続けて選択(画面の上端・下端で自動スクロール) */
-const FL=$('files');
-function selInfo(){
-  let z=0;for(const n of sel)z+=cache.get(n)?.size||0;
-  $('selinfo').textContent=sel.size?`選択中 ${sel.size}件(${fmt(z)})`:'左の枠をタップで選択/押したままなぞって連続選択';
-}
-function setSel(li,on){
-  const n=li.dataset.n;on?sel.add(n):sel.delete(n);
-  li.classList.toggle('on',on);li.firstChild.setAttribute('aria-checked',on);
-}
-function rowAtY(y){ // 指の高さにある行を二分探索(一覧の外なら端の行)。固定表示の映像などが重なっていても影響されない
-  const r=FL.children,n=r.length;
-  if(!n||!r[0].classList.contains('fi'))return -1;
-  let lo=0,hi=n-1;
-  while(lo<hi){const m=(lo+hi)>>1;if(r[m].getBoundingClientRect().bottom<=y)lo=m+1;else hi=m}
-  return lo;
-}
-let drag=null,dragRaf=0;
-function dragApply(){
-  const d=drag;if(!d)return;
-  const i=rowAtY(d.y);if(i<0)return;
-  const a=Math.min(i,d.a),b=Math.max(i,d.a),R=FL.children;
-  for(let k=d.lo;k<=d.hi;k++)if((k<a||k>b)&&R[k]){const o=d.orig.get(R[k].dataset.n);if(o!==undefined)setSel(R[k],o)} // なぞり戻したら元に戻す
-  for(let k=a;k<=b;k++){const li=R[k];if(!li)continue;const n=li.dataset.n;if(!d.orig.has(n))d.orig.set(n,sel.has(n));if(sel.has(n)!==d.on)setSel(li,d.on)}
-  d.lo=a;d.hi=b;selInfo();
-}
-function dragLoop(){ // 指が画面の上端・下端に近い間、自動でスクロールして選び続ける
-  cancelAnimationFrame(dragRaf);
-  const step=()=>{
-    if(!drag)return;
-    const Z=90,h=innerHeight,y=drag.y;let dy=0;
-    if(drag.moved){
-      if(y<Z)dy=-Math.min(28,Math.ceil((Z-Math.max(y,0))/Z*28));
-      else if(y>h-Z)dy=Math.min(28,Math.ceil((Math.min(y,h)-(h-Z))/Z*28));
-    }
-    if(dy){const b=scrollY;scrollBy(0,dy);if(scrollY!==b)dragApply()}
-    dragRaf=requestAnimationFrame(step);
-  };
-  dragRaf=requestAnimationFrame(step);
-}
-FL.addEventListener('pointerdown',e=>{
-  const g=e.target.closest?.('.gut');if(!g||(e.pointerType==='mouse'&&e.button!==0))return;
-  const li=g.parentNode,i=Array.prototype.indexOf.call(FL.children,li);
-  e.preventDefault();
-  try{FL.setPointerCapture(e.pointerId)}catch{}
-  drag={id:e.pointerId,y:e.clientY,y0:e.clientY,moved:false,on:!sel.has(li.dataset.n),a:i,lo:i,hi:i,orig:new Map()};
-  dragApply();dragLoop();
-});
-FL.addEventListener('pointermove',e=>{
-  if(!drag||e.pointerId!==drag.id)return;
-  drag.y=e.clientY;if(Math.abs(e.clientY-drag.y0)>10)drag.moved=true;
-  dragApply();
-});
-const dragEnd=e=>{if(!drag||(e&&e.pointerId!==drag.id))return;drag=null;cancelAnimationFrame(dragRaf)};
-FL.addEventListener('pointerup',dragEnd);
-FL.addEventListener('pointercancel',dragEnd);
-addEventListener('blur',()=>dragEnd());
-FL.addEventListener('contextmenu',e=>{if(e.target.closest?.('.gut'))e.preventDefault()});
-FL.addEventListener('click',e=>{ // ファイル名を押しても切り替え
-  const s=e.target.closest?.('.nm');if(!s)return;
-  const li=s.closest('li.fi');setSel(li,!sel.has(li.dataset.n));selInfo();
-});
-FL.addEventListener('keydown',e=>{
-  if(e.key!==' '&&e.key!=='Enter')return;
-  const g=e.target.closest?.('.gut');if(!g)return;
-  e.preventDefault();const li=g.parentNode;setSel(li,!sel.has(li.dataset.n));selInfo();
-});
 
 /* 書き出し記録と自動整理(GC) */
 let exp={};
@@ -777,6 +850,51 @@ applyPos($('rec'),'rec');applyPos($('snap'),'snap');addEventListener('resize',()
 {const r=ls.get('rec',null);if(r&&r.active){ls.set('rec',{active:false});const e=Math.max(0,Math.round((r.hb-r.start)/1000));
   setTimeout(()=>msg(`前回の録画は途中で終了していました。約${Math.floor(e/60)}分${e%60}秒まで保存されています(${r.name||'ファイル一覧を確認'})。画面の消灯・アプリの切り替え・容量不足などで中断された可能性があります`),2500)}}renderQr();tick();setInterval(tick,1000);
 pst();navigator.storage.persist?.().then(pst,pst);
+
+/* 右端の大きなスクロールバー: つまんで上下に動かすと、ページ全体を端から端まで一気に移動できる(バーの上のどこを触ってもそこへ飛ぶ) */
+{
+  const bar=$('sb'),th=$('sbt'),bub=$('sbb'),se=document.scrollingElement||document.documentElement;
+  let drag=null,raf=0,cur=0;
+  const maxS=()=>Math.max(0,se.scrollHeight-se.clientHeight);
+  const geo=()=>{const tr=bar.clientHeight,h=Math.min(tr,Math.max(72,tr*se.clientHeight/Math.max(1,se.scrollHeight)));return {h,room:Math.max(1,tr-h)}};
+  function where(){ // いま画面の一番上にあるファイルの位置と名前(一覧の外では、ページ全体の何%か)
+    const m=maxS(),L=$('files').children,n=L.length;
+    let t=(m?Math.round(se.scrollTop/m*100):0)+'%',nm='';
+    if(n&&L[0].dataset.n&&L[0].getBoundingClientRect().top<=0&&L[n-1].getBoundingClientRect().bottom>0){
+      let lo=0,hi=n-1;
+      while(lo<hi){const mid=(lo+hi)>>1;if(L[mid].getBoundingClientRect().bottom>0)hi=mid;else lo=mid+1}
+      t=`${lo+1} / ${n}`;nm=L[lo].dataset.n;
+    }
+    bub.replaceChildren(t);
+    if(nm){const sm=document.createElement('small');sm.textContent=nm;bub.append(sm)}
+  }
+  function upd(){
+    raf=0;const m=maxS();
+    bar.hidden=m<120;if(bar.hidden)return;
+    const g=geo();th.style.height=g.h+'px';
+    cur=m?se.scrollTop/m*g.room:0;th.style.transform=`translateY(${cur}px)`;
+    if(drag){
+      bub.hidden=false;where();
+      bub.style.top=Math.min(innerHeight-bub.offsetHeight-4,Math.max(4,bar.getBoundingClientRect().top+cur+g.h/2-bub.offsetHeight/2))+'px';
+    }
+  }
+  const sched=()=>{if(!raf)raf=requestAnimationFrame(upd)};
+  const moveTo=cy=>{const g=geo();se.scrollTop=Math.min(g.room,Math.max(0,cy-bar.getBoundingClientRect().top-drag.off))/g.room*maxS();sched()};
+  bar.addEventListener('pointerdown',e=>{
+    if(e.pointerType==='mouse'&&e.button!==0)return;
+    const g=geo(),y=e.clientY-bar.getBoundingClientRect().top;
+    drag={off:y>=cur&&y<=cur+g.h?y-cur:g.h/2}; // バーをつかんだ位置はそのまま、バー以外を触ったときはバーの中心をそこへ
+    try{bar.setPointerCapture(e.pointerId)}catch{}
+    bar.classList.add('on');moveTo(e.clientY);e.preventDefault();
+  });
+  bar.addEventListener('pointermove',e=>{if(drag){moveTo(e.clientY);e.preventDefault()}});
+  const end=()=>{drag=null;bar.classList.remove('on');bub.hidden=true};
+  ['pointerup','pointercancel','lostpointercapture'].forEach(ev=>bar.addEventListener(ev,end));
+  bar.addEventListener('contextmenu',e=>e.preventDefault());
+  addEventListener('scroll',sched,{passive:true});addEventListener('resize',sched);
+  if(window.ResizeObserver)new ResizeObserver(sched).observe(document.body);
+  sched();
+}
 </script>
 </body>
 </html>
